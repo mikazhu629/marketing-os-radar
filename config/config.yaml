@@ -110,7 +110,6 @@ platforms:
 # enabled: 可选，默认 true
 # max_age_days: 可选，覆盖全局 freshness_filter.max_age_days
 # ===============================================================
-rss:
  # 在 GitHub Actions 上运行可稳定直连 Google News RSS，每日自动抓取 Solplanet LinkedIn 与 16 家光储品牌动态
 
 rss:
@@ -118,7 +117,7 @@ rss:
   freshness_filter:
     enabled: true
     max_age_days: 7
-　feeds:
+  feeds:
     - id: "solplanet-linkedin"
       name: "Solplanet & LinkedIn 动态"
       url: "https://news.google.com/rss/search?q=Solplanet+OR+site:linkedin.com/company/solplanet+OR+site:linkedin.com/posts/solplanet&hl=en-US&gl=US&ceid=US:en"
