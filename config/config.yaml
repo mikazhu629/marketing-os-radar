@@ -41,7 +41,7 @@ app:
 # ===============================================================
 schedule:
   enabled: false                        # 是否启用调度系统（true=启用, false=关闭，默认关闭）
-  preset: "morning_evening"             # 预设模板名称（见上方说明）
+  custom: "morning_evening"             # 预设模板名称（见上方说明）
 
 
 # ===============================================================
@@ -111,42 +111,31 @@ platforms:
 # max_age_days: 可选，覆盖全局 freshness_filter.max_age_days
 # ===============================================================
 rss:
-  enabled: true                       # 是否启用 RSS 抓取（true=启用, false=关闭）
+ # 在 GitHub Actions 上运行可稳定直连 Google News RSS，每日自动抓取 Solplanet LinkedIn 与 16 家光储品牌动态
 
-  # 文章新鲜度过滤（过滤超龄旧文章，避免重复推送）
-  # 仅在推送阶段过滤，所有文章仍会存入数据库
+rss:
+  enabled: true
   freshness_filter:
-    enabled: true                     # 是否启用新鲜度过滤（true=启用, false=关闭）
-
-    max_age_days: 1                   # 最大文章年龄（天）
-                                      # - 正整数：只推送 N 天内的文章
-                                      # - 0：禁用过滤，推送所有文章
-
-  # 单个 feed 可配置 max_age_days 覆盖全局设置：
-  # - 不配置：使用全局 freshness_filter.max_age_days（默认 3 天）
-  # - 正整数：覆盖全局设置，只推送此天数内的文章
-  # - 0：禁用此频道的新鲜度过滤，推送所有文章
+    enabled: true
+    max_age_days: 7
   feeds:
-    - id: "hacker-news"
-      name: "Hacker News"
-      url: "https://hnrss.org/frontpage"
+    - id: "solplanet-linkedin"
+      name: "Solplanet & LinkedIn 动态"
+      url: "https://news.google.com/rss/search?q=Solplanet+OR+site:linkedin.com/company/solplanet+OR+site:linkedin.com/posts/solplanet&hl=en-US&gl=US&ceid=US:en"
+    - id: "pv-tier1-group1"
+      name: "光储核心对标(思格/固德威/阳光/华为)"
+      url: "https://news.google.com/rss/search?q=%E6%80%9D%E6%A0%BC%E6%96%B0%E8%83%BD%E6%BA%90+OR+%E5%9B%BA%E5%BE%B7%E5%A8%81+OR+%E9%98%B3%E5%85%89%E7%94%B5%E6%BA%90+OR+%E5%8D%8E%E4%B8%BA%E6%99%BA%E8%83%BD%E5%85%89%E4%BC%8F&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+    - id: "pv-tier1-group2"
+      name: "光储核心对标(麦田/锦浪/首航/德业)"
+      url: "https://news.google.com/rss/search?q=%E9%BA%A6%E7%94%B0%E8%83%BD%E6%BA%90+OR+%E9%94%A6%E6%B5%AA%E7%A7%91%E6%8A%80+OR+%E9%A6%96%E8%88%AA%E6%96%B0%E8%83%BD%E6%BA%90+OR+%E5%BE%B7%E4%B8%9A%E6%96%B0%E8%83%BD%E6%BA%90&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+    - id: "pv-tier2-group1"
+      name: "光储延伸观察(隆基/禾迈/艾罗/安泰)"
+      url: "https://news.google.com/rss/search?q=%E9%9A%86%E5%9F%BA+OR+%E7%A6%BE%E8%BF%88+OR+%E8%89%BE%E7%BD%97+OR+%E5%AE%89%E6%B3%B0%E6%96%B0%E8%83%BD%E6%BA%90&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+    - id: "pv-tier2-group2"
+      name: "光储延伸观察(爱旭/海辰/华昱欣/晶科)"
+      url: "https://news.google.com/rss/search?q=%E7%88%B1%E6%97%AD+OR+%E6%B5%B7%E8%BE%B0%E5%82%A8%E8%83%BD+OR+%E5%8D%8E%E6%98%B1%E6%AC%A3+OR+%E5%8D%8E%E6%98%B1%E6%96%B0+OR+%E6%99%B6%E7%A7%91&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 
-    - id: "ruanyifeng"
-      name: "阮一峰的网络日志"
-      url: "http://www.ruanyifeng.com/blog/atom.xml"
-      enabled: false                  # 禁用
-      # max_age_days: 3               # 示例：推送 3 天内的文章（更新较慢的博客）
-     
-    - id: "yahoo-finance"
-      name: "雅虎财经"
-      url: "https://finance.yahoo.com/news/rssindex"
 
-    # 自定义源示例
-    # - id: "custom-feed"
-    #   name: "自定义源"
-    #   url: "https://example.com/feed.xml"
-    #   enabled: false
-    #   max_age_days: 0               # 示例：禁用过滤，推送所有文章
 
 
 # ===============================================================
