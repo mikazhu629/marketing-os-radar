@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-放在 marketing-os-radar/scripts/export_daily_feed.py
+放在 marketing-os-radar/scripts/export_daily_feed.py (v5.1)
 每次 GitHub Actions 跑完 TrendRadar 后自动执行：
-从 output/rss/YYYY-MM-DD.db 提取最新光储竞品动态、Solplanet LinkedIn 与国内外营销案例，
-导出为根目录 daily_feed.json（供 Marketing OS 网页与手机端自动拉取，全部带可点击原文链接）。
+1. 从 output/rss/YYYY-MM-DD.db 提取最新光储竞品动态、Solplanet LinkedIn 与国内外营销案例（均带可点击原文链接）；
+2. 若环境变量中存在免费 AI_API_KEY，自动调用 Gemini 3.5 Flash-Lite 对前 8 条营销案例预先生成 5 维品牌总监深度拆解，
+   让手机/电脑打开 Marketing OS 时直接看到完整实质分析而非空壳占位字！
 """
 
 import datetime
@@ -11,6 +12,7 @@ import glob
 import json
 import os
 import sqlite3
+import urllib.request
 
 BRAND_KEYWORDS = {
     "思格新能源": ["思格", "sigenergy"],
@@ -42,6 +44,41 @@ def is_noise(title: str) -> bool:
     return any(w in title for w in NOISE_WORDS)
 
 
+def enrich_cases_with_gemini(cases):
+    api_key = os.environ.get("AI_API_KEY", "").strip()
+    if not api_key or not cases:
+        return cases
+    model = os.environ.get("AI_MODEL", "gemini-3.5-flash-lite").replace("gemini/", "").strip() or "gemini-3.5-flash-lite"
+    batch = cases[:8]
+    titles_str = "\n".join([f"{i+1}. {c['title']} ({c.get('sourceName','')})" for i, c in enumerate(batch)])
+    prompt = (
+        "你是15年经验的品牌营销总监。请针对以下每条品牌营销案例标题，输出一个纯 JSON 数组（不要 markdown 围栏），"
+        "数组长度与输入一致，每项包含5个简洁有力的中文字段："
+        "goal(商业目标/背景，30字内), distilled(核心创意与打法拆解，50字内), excerpt(表达/执行看点，40字内), "
+        "logic(底层营销逻辑/心智模型，40字内), template(可迁移到品牌/B2B营销的启发，45字内)。\n\n"
+        f"{titles_str}"
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=35) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        parsed = json.loads(text)
+        if isinstance(parsed, list):
+            for idx, item in enumerate(parsed[:len(batch)]):
+                if isinstance(item, dict):
+                    for k in ("goal", "distilled", "excerpt", "logic", "template"):
+                        if item.get(k):
+                            batch[idx][k] = str(item[k])
+            print(f"[OK] AI pre-enriched {min(len(parsed), len(batch))} brand cases.")
+    except Exception as exc:
+        print(f"[WARN] AI pre-enrich skipped: {exc}")
+    return cases
+
+
 def main():
     today = datetime.date.today().isoformat()
     rss_dbs = sorted(glob.glob(os.path.join("output", "rss", "*.db")))
@@ -62,24 +99,25 @@ def main():
         cols = [c[1] for c in cur.execute(f"PRAGMA table_info({t})").fetchall()]
         if "title" not in cols:
             continue
-        rows = cur.execute(f"SELECT * FROM {t} ORDER BY rowid DESC LIMIT 200").fetchall()
+        rows = cur.execute(f"SELECT * FROM {t} ORDER BY rowid DESC LIMIT 250").fetchall()
         for row in rows:
             rec = dict(zip(cols, row))
             title = (rec.get("title") or "").strip()
             url = (rec.get("url") or rec.get("link") or "").strip()
+            summary = (rec.get("summary") or rec.get("description") or "").strip()
             feed_id = str(rec.get("feed_id") or rec.get("source_id") or rec.get("feed_name") or "").lower()
             pub_date = str(rec.get("published_at") or rec.get("created_at") or today)[:10]
 
             if not title or is_noise(title):
                 continue
 
-            # 1. Domestic & Global Brand Marketing Cases
-            if "brand-cases" in feed_id or "socialbeta" in url.lower() or "digitaling" in url.lower() or "adquan" in url.lower() or "adweek" in url.lower() or "marketingdive" in url.lower() or "campaignlive" in url.lower():
+            if "brand-cases" in feed_id or any(d in url.lower() for d in ("socialbeta", "digitaling", "adquan", "adweek", "marketingdive", "campaignlive")):
                 if len(brand_cases) < 20:
-                    is_global = "global" in feed_id or "adweek" in url.lower() or "marketingdive" in url.lower() or "campaignlive" in url.lower()
+                    is_global = "global" in feed_id or any(d in url.lower() for d in ("adweek", "marketingdive", "campaignlive"))
                     brand_cases.append({
                         "title": title,
                         "url": url,
+                        "summary": summary[:160] if summary else "",
                         "category": "整合 Campaign" if is_global else "营销观察",
                         "platform": "LinkedIn" if is_global else "全平台",
                         "sourceName": "海外顶级Campaign" if is_global else "国内营销案例(SocialBeta/数英/广告门)",
@@ -87,14 +125,13 @@ def main():
                     })
                 continue
 
-            # 2. Solplanet LinkedIn & Hotspots
             if "solplanet" in (title + feed_id).lower() or "aiswei" in title.lower() or "爱士惟" in title:
                 hotspots.append({
                     "title": title,
                     "url": url,
                     "platform": "LinkedIn" if "linkedin" in (title + url + feed_id).lower() else "公众号",
                     "heat": "自有/海外监测",
-                    "angle": "Solplanet / 爱士惟最新公开动态，点击标题直达原文",
+                    "angle": summary[:100] if summary else "Solplanet / 爱士惟最新公开动态，点击标题直达原文",
                     "date": pub_date
                 })
             elif len(hotspots) < 15:
@@ -103,11 +140,10 @@ def main():
                     "url": url,
                     "platform": "公众号",
                     "heat": "行业动态",
-                    "angle": "光储竞品最新动态，点击标题查看原文并提炼切入角度",
+                    "angle": summary[:100] if summary else "光储竞品最新动态，点击标题查看原文",
                     "date": pub_date
                 })
 
-            # 3. Match to 16 PV/Inverter Competitors
             t_low = title.lower()
             for brand, kws in BRAND_KEYWORDS.items():
                 if any(kw in t_low for kw in kws):
@@ -117,12 +153,12 @@ def main():
                             "url": url,
                             "platform": "行业监测",
                             "date": pub_date,
-                            "note": f"自动抓取自 {db_path}，点击下方链接直达原文。"
+                            "note": summary[:140] if summary else "点击下方链接直达原文详情。"
                         })
 
     conn.close()
 
-    # Keep only brands that have logs
+    brand_cases = enrich_cases_with_gemini(brand_cases)
     competitor_logs = {k: v for k, v in competitor_logs.items() if v}
 
     payload = {
