@@ -182,6 +182,9 @@ jobs:
       # 配置教程详见 README「自动部署到 Cloudflare Pages」章节。
       # --------------------------------------------------------------------------------
       - name: Export daily_feed.json for Marketing OS
+        env:
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ secrets.AI_MODEL }}
         run: python3 scripts/export_daily_feed.py
 
       - name: Commit daily_feed.json
