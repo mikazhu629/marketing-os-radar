@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Marketing OS · 个人营销与内容经营中台</title>
+  <link rel="icon" href="icon.jpg" />
+  <link rel="apple-touch-icon" href="icon.jpg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Marketing OS" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -1572,7 +1576,7 @@
             </div>
 
             <!-- Right Editor + De-AI Checklist -->
-            <div class="lg:col-span-8">
+            <div id="draftDetailPane" class="lg:col-span-8 scroll-mt-20">
               ${!active ? `
                 <div class="hairline-card p-10 text-center text-sm text-gray-400">请在左侧选择或新建一篇文案</div>
               ` : `
@@ -1647,7 +1651,14 @@
         btn.addEventListener('click', () => { draftStatusFilter = btn.dataset.dstatus; renderCurrentView(); });
       });
       container.querySelectorAll('.draft-select-btn').forEach(btn => {
-        btn.addEventListener('click', () => { activeDraftId = btn.dataset.did; renderCurrentView(); });
+        btn.addEventListener('click', () => {
+          activeDraftId = btn.dataset.did;
+          renderCurrentView();
+          if (window.innerWidth < 1024) {
+            const pane = document.getElementById('draftDetailPane');
+            if (pane) pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
       });
 
       if (active) {
@@ -1793,11 +1804,12 @@ ${active.body}`;
               </div>
             </div>
 
-            <div class="lg:col-span-7">
+            <div id="caseDetailPane" class="lg:col-span-7 scroll-mt-20">
               ${!active ? `
                 <div class="hairline-card p-10 text-center text-sm text-gray-400">请选择或拆解一条优秀品牌营销案例</div>
               ` : `
-                <div class="hairline-card p-6 space-y-4">
+                <div class="hairline-card p-5 sm:p-6 space-y-4">
+                  <button type="button" id="mobileBackToCasesBtn" class="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-indigo-600 mb-1">↑ 返回案例列表</button>
                   <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5 mb-2 flex-wrap">
@@ -1881,8 +1893,19 @@ ${active.body}`;
         btn.addEventListener('click', () => { caseCategoryFilter = btn.dataset.ccat; renderCurrentView(); });
       });
       container.querySelectorAll('.case-select-btn').forEach(btn => {
-        btn.addEventListener('click', () => { activeCaseId = btn.dataset.cid; renderCurrentView(); });
+        btn.addEventListener('click', () => {
+          activeCaseId = btn.dataset.cid;
+          renderCurrentView();
+          if (window.innerWidth < 1024) {
+            const pane = document.getElementById('caseDetailPane');
+            if (pane) pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
       });
+      const backCasesBtn = document.getElementById('mobileBackToCasesBtn');
+      if (backCasesBtn) {
+        backCasesBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+      }
 
       if (active) {
         container.querySelectorAll('.case-lightbox-img').forEach(img => {
