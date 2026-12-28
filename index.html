@@ -209,8 +209,8 @@
           <span class="hidden md:inline">导入</span>
         </button>
         <input id="backupFileInput" type="file" accept=".json" class="hidden" />
-        <button id="quickAddBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors">
-          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <button id="quickAddBtn" type="button" class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors whitespace-nowrap shrink-0">
+          <i data-lucide="plus" class="w-3.5 h-3.5 shrink-0"></i>
           <span>新建</span>
         </button>
       </div>
@@ -1788,6 +1788,7 @@ ${active.body}`;
                       <div class="text-xs text-gray-400 mt-1">${esc(active.date)} · 来源：${formatClickableUrl(active.source)}</div>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                      ${/^https?:\/\//i.test((active.source || '').trim()) ? `<a href="${esc(active.source.trim())}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-sky-600 text-white rounded-lg hover:bg-sky-700">打开原文 <i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
                       <button type="button" id="aiEnrichCaseBtn" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">✨ AI 深度拆解</button>
                       <button type="button" id="editCaseBtn" class="px-2.5 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50">编辑</button>
                       <label class="px-2.5 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 cursor-pointer">
@@ -2034,7 +2035,25 @@ site:linkedin.com/posts/solplanet OR site:linkedin.com/company/solplanet @8 ~14d
                   <div class="text-xs text-gray-700">
                     <span class="font-semibold text-gray-900">核心营销/传播动作：</span>${esc(cp.recentCampaign)}
                   </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[11px] font-semibold text-slate-700">近期真实抓取动态（点击直达原文）</span>
+                      <span class="text-[10px] text-slate-400">${(cp.logs || []).length} 条</span>
+                    </div>
+                    ${(cp.logs && cp.logs.length > 0) ? `
+                      <ul class="space-y-1.5">
+                        ${cp.logs.slice(0, 3).map(l => `
+                          <li class="text-xs leading-snug flex items-start gap-1.5">
+                            <span class="text-[10px] text-slate-400 shrink-0 mt-0.5">${esc((l.date || '').slice(5))}</span>
+                            <div class="min-w-0 flex-1">
+                              ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline font-medium inline-flex items-center gap-1 break-words">${esc(l.title)} <i data-lucide="external-link" class="w-3 h-3 shrink-0"></i></a>` : `<span class="text-gray-800 font-medium">${esc(l.title)}</span>`}
+                            </div>
+                          </li>
+                        `).join('')}
+                      </ul>
+                    ` : `<div class="text-[11px] text-slate-400">近 7 天暂无该品牌新抓取动态（点顶部「同步云端」拉取最新，或点下方「动态档案」手动记录）。</div>`}
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
                     <div class="p-3 rounded-lg bg-emerald-50/60 border border-emerald-100">
                       <div class="text-[11px] font-semibold text-emerald-800 mb-1">值得借鉴</div>
                       <div class="text-xs text-emerald-900 leading-relaxed">${esc(cp.strength)}</div>
