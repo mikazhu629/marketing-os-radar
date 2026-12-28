@@ -118,7 +118,7 @@ rss:
   freshness_filter:
     enabled: true
     max_age_days: 7
- feeds:
+　feeds:
     - id: "solplanet-linkedin"
       name: "Solplanet & LinkedIn 动态"
       url: "https://news.google.com/rss/search?q=Solplanet+OR+site:linkedin.com/company/solplanet+OR+site:linkedin.com/posts/solplanet&hl=en-US&gl=US&ceid=US:en"
