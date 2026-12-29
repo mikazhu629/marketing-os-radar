@@ -37,7 +37,9 @@ BRAND_KEYWORDS = {
 NOISE_WORDS = [
     "招聘", "股票代码", "涨停板", "跌停", "股市", "回购", "公告", "募集资金",
     "富途牛牛", "融资", "增持", "减持", "主力资金", "控股股东", "实控人",
-    "证券之星", "东方财富", "对外投资", "专利授权", "ETF", "开盘涨", "上涨", "下跌", "财报", "股价"
+    "证券之星", "东方财富", "对外投资", "专利授权", "ETF", "开盘涨", "上涨", "下跌", "财报", "股价",
+    "suministros del sol", "enf solar", "github", "issue #", "evcc-io", "pull request",
+    "daddy's tips", "ebay", "amazon", "aliexpress", "datasheet", "price list", "manual pdf"
 ]
 
 ACTION_PRIORITY = {
@@ -52,8 +54,9 @@ ACTION_PRIORITY = {
 SENTIMENT_PRIORITY = {"负面预警": 0, "正向口碑": 1, "中性动态": 2}
 
 
-def is_noise(title: str) -> bool:
-    return any(w in title for w in NOISE_WORDS)
+def is_noise(title: str, url: str = "") -> bool:
+    t = f"{title} {url}".lower()
+    return any(w.lower() in t for w in NOISE_WORDS)
 
 
 def parse_date_safe(raw: str):
@@ -368,7 +371,7 @@ def main():
             raw_date = str(rec.get("published_at") or rec.get("created_at") or today)
             pub_date = (parse_date_safe(raw_date) or datetime.date.today()).isoformat()
 
-            if not title or is_noise(title):
+            if not title or is_noise(title, url):
                 continue
             if not is_recent(raw_date, max_days=14):
                 continue
@@ -398,9 +401,9 @@ def main():
                         raw_cn_cases.append(item)
                 continue
 
-            # 2. AISWEI / Solplanet Brand Sentiment & Public Mentions
+            # 2. AISWEI / Solplanet Brand Sentiment & Public Mentions (STRICT: title MUST mention 爱士惟 / AISWEI / Solplanet!)
             t_low = title.lower()
-            is_own_brand = any(k in (t_low + " " + feed_id) for k in ("爱士惟", "aiswei", "solplanet", "aiswei-sentiment", "solplanet-sentiment"))
+            is_own_brand = any(k in t_low for k in ("爱士惟", "aiswei", "solplanet"))
             if is_own_brand and title not in seen_sent_titles:
                 seen_sent_titles.add(title)
                 plat_label = "Reddit/海外社区" if "reddit" in url.lower() else ("ProductReview" if "productreview" in url.lower() else ("LinkedIn" if "linkedin" in (t_low + url.lower() + feed_id) else ("知乎/中文社区" if "zhihu" in url.lower() else "公开舆情")))
@@ -439,11 +442,12 @@ def main():
                     "angle": summary[:100] if summary else "爱士惟 / Solplanet 最新公开动态，点击直达原文",
                     "date": pub_date
                 })
-            elif len(hotspots) < 12:
+            elif len(hotspots) < 10 and any(k in t_low for k in ("光伏", "储能", "逆变器", "智慧能源", "思格", "固德威", "阳光电源", "华为", "麦田", "锦浪", "首航", "德业", "隆基", "禾迈", "艾罗", "爱旭", "海辰", "晶科", "sigenergy", "goodwe", "sungrow", "fusionsolar", "solis", "sofar", "deye", "solar", "inverter", "bess")):
                 hotspots.append({
                     "title": title,
                     "url": url,
                     "platform": action_tag,
+                    "category": "营销情报",
                     "heat": action_tag,
                     "angle": summary[:100] if summary else "近14天光储营销与行业动态，点击查看原文",
                     "date": pub_date
