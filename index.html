@@ -172,7 +172,7 @@
         <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
           <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
           <div class="min-w-0">
-            <div class="text-xs font-medium text-emerald-900">本地独立运行</div>
+            <div class="text-xs font-medium text-emerald-900">本地独立运行 · v13.0</div>
             <div class="text-[10px] text-emerald-700 truncate">数据存本机 · 支持 JSON 备份</div>
           </div>
         </div>
@@ -937,7 +937,7 @@
         let addedHot = 0, addedCases = 0, addedLogs = 0;
 
         // 1. Refresh cloud hotspots (preserve user-collected & manual entries, auto-clean old cloud noise)
-        if (Array.isArray(feed.hotspots) && feed.hotspots.length > 0) {
+        if (Array.isArray(feed.hotspots)) {
           const keptManual = state.hotspots.filter(x => x.collected || !String(x.id || '').startsWith('h_cloud_'));
           const keptTitles = new Set(keptManual.map(x => x.title));
           const freshCloud = [];
@@ -961,12 +961,20 @@
           state.hotspots = [...freshCloud, ...keptManual];
         }
 
-        // 2. Merge brand cases (SocialBeta / 数英 / 广告门 / Adweek / Campaign)
+        // 2. Merge brand cases (keep manual/starred/image cases + recent clean AI-curated cases; purge stale pre-v6 raw cloud clutter)
         if (Array.isArray(feed.brandCases)) {
-          const existingCaseTitles = new Set(state.cases.map(x => x.title));
-          feed.brandCases.slice().reverse().forEach((bc, i) => {
+          const manualOrKept = state.cases.filter(x => {
+            const isCloud = String(x.id || '').startsWith('k_cloud_');
+            if (!isCloud) return true;
+            if (x.starred || (x.images && x.images.length > 0)) return true;
+            // Keep previously AI-curated dual-track cases (those with brand & action) within last 18
+            return Boolean(x.brand && x.action);
+          }).slice(0, 24);
+          const existingCaseTitles = new Set(manualOrKept.map(x => x.title));
+          const freshCases = [];
+          feed.brandCases.forEach((bc, i) => {
             if (bc && bc.title && !existingCaseTitles.has(bc.title)) {
-              state.cases.unshift({
+              freshCases.push({
                 id: 'k_cloud_' + Date.now() + '_' + i,
                 brand: bc.brand || '',
                 action: bc.action || '',
@@ -980,8 +988,8 @@
                 date: bc.date || new Date().toISOString().slice(0, 10),
                 starred: false,
                 images: [],
-                goal: bc.goal || '点击右上角「✨ AI 深度拆解」生成完整策略背景。',
-                distilled: bc.distilled || bc.summary || '点击右上角「打开原文」直达完整案例报道与视觉素材。',
+                goal: bc.goal || '点击上方「✨ AI 深度拆解」生成完整策略背景。',
+                distilled: bc.distilled || bc.summary || '点击上方「打开原文」直达完整案例报道与视觉素材。',
                 excerpt: bc.excerpt || '',
                 logic: bc.logic || '点击「✨ AI 深度拆解」生成批判性判断与证据局限分析。',
                 template: bc.template || '点击「✨ AI 深度拆解」提炼对品牌与爱士惟/Solplanet 的工作启发。',
@@ -991,31 +999,37 @@
               addedCases++;
             }
           });
+          state.cases = [...freshCases, ...manualOrKept];
         }
 
-        // 3. Merge competitor dynamic logs into the 16 PV/inverter brands
+        // 3. Refresh competitor cloud logs cleanly (preserve manual & AI logs, drop stale cloud clutter)
         if (feed.competitorLogs && typeof feed.competitorLogs === 'object') {
-          Object.keys(feed.competitorLogs).forEach(brandKey => {
-            const target = state.competitors.find(c => c.name.includes(brandKey));
-            if (!target) return;
-            target.logs = target.logs || [];
-            const existingLogTitles = new Set(target.logs.map(l => l.title));
-            (feed.competitorLogs[brandKey] || []).forEach((log, idx) => {
-              if (log && log.title && !existingLogTitles.has(log.title)) {
-                target.logs.unshift({
+          state.competitors.forEach(target => {
+            const manualLogs = (target.logs || []).filter(l => !String(l.id || '').startsWith('cl_cloud_'));
+            const matchedKey = Object.keys(feed.competitorLogs).find(k => target.name.includes(k));
+            if (!matchedKey) {
+              target.logs = manualLogs;
+              return;
+            }
+            const manualTitles = new Set(manualLogs.map(l => l.title));
+            const freshLogs = [];
+            (feed.competitorLogs[matchedKey] || []).forEach((log, idx) => {
+              if (log && log.title && !manualTitles.has(log.title)) {
+                freshLogs.push({
                   id: 'cl_cloud_' + Date.now() + '_' + idx,
                   date: log.date || new Date().toISOString().slice(0, 10),
                   platform: log.platform || '云端监测',
                   title: log.title,
                   url: log.url || '',
-                  note: log.note || '点击下方链接直达原文详情，或点卡片「✨ AI 深度拆解」综合分析。',
+                  note: log.note || '点击链接直达原文详情。',
                   image: ''
                 });
-                target.updatedAt = log.date || new Date().toISOString().slice(0, 10);
-                existingLogTitles.add(log.title);
+                target.updatedAt = log.date || target.updatedAt;
+                manualTitles.add(log.title);
                 addedLogs++;
               }
             });
+            target.logs = [...manualLogs, ...freshLogs];
           });
         }
 
@@ -2687,6 +2701,31 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
                   <p class="text-xs text-amber-950 leading-relaxed whitespace-pre-line">${esc(diag.riskWarning)}</p>
                 </div>
               </div>
+
+              <!-- Traceable Evidence & Sources Panel -->
+              <div class="hairline-card p-4 space-y-2.5 bg-slate-50/70 border-slate-200/80">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-slate-800">📎 本次诊断的真实依据与原始出处（可点击溯源）</span>
+                  <span class="text-[10px] text-slate-500">每次点「结合最新数据生成诊断」时自动锁定所引用的真实条目</span>
+                </div>
+                ${(diag.evidence && diag.evidence.length > 0) ? `
+                  <ul class="space-y-1.5">
+                    ${diag.evidence.map(ev => `
+                      <li class="text-xs flex items-start gap-2 leading-snug">
+                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600 shrink-0">${esc(ev.type || '依据')}</span>
+                        <div class="min-w-0 flex-1">
+                          ${ev.url ? `<a href="${esc(ev.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline font-medium break-words">${esc(ev.label)} ↗</a>` : `<span class="text-slate-700 font-medium break-words">${esc(ev.label)}</span>`}
+                          ${ev.date ? `<span class="text-[10px] text-slate-400 ml-1">${esc(ev.date)}</span>` : ''}
+                        </div>
+                      </li>
+                    `).join('')}
+                  </ul>
+                ` : `
+                  <div class="text-[11px] text-slate-500 leading-relaxed">
+                    当前展示为基于你录入的「爱士惟转型底账 + 5 平台基线」生成的初始诊断。点击右上角 <strong>「✨ 结合最新数据生成诊断」</strong> 后，系统会自动把本次引用的真实竞品动态、受众舆情和行业讨论链接逐条列在此处，方便你核对每条结论的依据。
+                  </div>
+                `}
+              </div>
             </div>
           ` : ''}
 
@@ -2929,27 +2968,54 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
         const md = `# 爱士惟 (AISWEI) 品牌诊断与策略简报（${diag.date}）\n\n` +
           `## 品牌定位与业务重点\n- **定位**：${prof.positioning}\n- **基本盘**：${prof.coreStrength}\n- **重点开发业务**：\n${prof.growthFocus}\n- **AI 传播护栏**：${prof.aiGuardrail}\n\n` +
           `## 四维品牌诊断（聚焦：${diag.focus}）\n1. **心智定位与转型差距**：${diag.positioningGap}\n2. **受众痛点与储能/AI Mode 破局**：${diag.painPointOpportunity}\n3. **5 平台社媒与渠道短板**：${diag.channelDiagnosis}\n4. **舆情与竞品抢跑预警**：${diag.riskWarning}\n\n` +
-          `## 下一步行动计划\n` + (bd.actionPlans || []).map(a => `- [${a.done ? 'x' : ' '}] **${a.horizon}**（${a.audience} / ${a.platform}）：${a.action}${a.kpi ? `（指标：${a.kpi}）` : ''}`).join('\n');
+          `## 下一步行动计划\n` + (bd.actionPlans || []).map(a => `- [${a.done ? 'x' : ' '}] **${a.horizon}**（${a.audience} / ${a.platform}）：${a.action}${a.kpi ? `（指标：${a.kpi}）` : ''}`).join('\n') +
+          ((diag.evidence && diag.evidence.length) ? `\n\n## 诊断依据与原始出处\n` + diag.evidence.map(ev => `- [${ev.id || '依据'}]（${ev.type}）${ev.url ? `[${ev.label}](${ev.url})` : ev.label}`).join('\n') : '');
         copyText(md, '已复制爱士惟品牌诊断 Markdown 简报');
       });
 
       // Run AI 4-Dimensional Brand Diagnosis
       const focusSel = document.getElementById('diagFocusSelect');
       if (focusSel) {
-        focusSel.addEventListener('change', () => { diagFocusMode = focusSel.value; });
+        focusSel.addEventListener('change', () => {
+          diagFocusMode = focusSel.value;
+          const allDiags = [bd.latestDiagnosis, ...(bd.diagnosisHistory || [])].filter(Boolean);
+          const matched = allDiags.find(x => x.focus === diagFocusMode && x.id !== 'diag_init');
+          if (matched) {
+            activeDiagArchiveId = matched.id === bd.latestDiagnosis.id ? null : matched.id;
+            showToast(`已切换至「${diagFocusMode}」历史诊断（点右上角可重新生成）`, 'success');
+            renderCurrentView();
+          } else {
+            showToast(`正在按「${diagFocusMode}」视角结合真实依据生成诊断...`);
+            document.getElementById('runBrandDiagBtn').click();
+          }
+        });
       }
       document.getElementById('runBrandDiagBtn').addEventListener('click', async () => {
-        const compSnap = state.competitors.slice(0, 10).map(cp => {
-          const logs = (cp.logs || []).slice(0, 2).map(l => `[${l.platform}]${l.title}`).join('；');
-          return `- ${cp.name}：${logs || cp.recentCampaign}`;
-        }).join('\n');
-        const sentSnap = (bd.sentimentLogs || []).slice(0, 8).map(s => `[${s.sentiment}/${s.platform}] ${s.title}`).join('\n');
-        const indSnap = (bd.industryDiscussions || []).slice(0, 8).map(d => `[${d.bizLine}] ${d.title}`).join('\n');
-        const prompt = `你是一位资深新能源与全球品牌战略顾问。请严格基于爱士惟 (AISWEI) 真实业务底账、5 平台数据、16 家竞品近期动态与受众舆情，围绕【${diagFocusMode}】输出纯 JSON（不要 markdown 代码块），包含以下字段：
-- positioningGap: 1. 心智定位与转型差距（从户用第一向智慧能源/储能/工商储PCS/地面电站跃迁的真实瓶颈，110字内）
-- painPointOpportunity: 2. 受众痛点与储能/AI Mode 破局策略（严守护栏：AI 仅落地 AI Mode，绝不夸大未落地功能，110字内）
-- channelDiagnosis: 3. 5 平台社媒与渠道短板（结合公众号${latestPlat.wechat || 38291}/视频号${latestPlat.channels || 4711}/抖音${latestPlat.douyin || 2055}/小红书与爱士惟 LinkedIn 现状给出打法优先级，110字内）
-- riskWarning: 4. 舆情与竞品抢跑预警（指出具体风险与防线，100字内）
+        const evidencePool = [
+          { id: 'E0', type: '内部底账', label: `爱士惟 5 平台基线：公众号 ${(latestPlat.wechat || 38291).toLocaleString()} / 视频号 ${(latestPlat.channels || 4711).toLocaleString()} / 抖音 ${(latestPlat.douyin || 2055).toLocaleString()} / 小红书与 LinkedIn 拓新`, url: '', date: latestPlat.month || '' }
+        ];
+        state.competitors.forEach(cp => {
+          (cp.logs || []).slice(0, 1).forEach(l => {
+            if (l && l.title && evidencePool.length < 10) {
+              evidencePool.push({ id: 'E' + evidencePool.length, type: `竞品·${cp.name.split('(')[0]}`, label: `[${l.platform}] ${l.title}`, url: l.url || '', date: l.date || '' });
+            }
+          });
+        });
+        (bd.sentimentLogs || []).slice(0, 5).forEach(s => {
+          if (s && s.title) evidencePool.push({ id: 'E' + evidencePool.length, type: `舆情·${s.sentiment}`, label: `[${s.platform}] ${s.title}`, url: s.url || '', date: s.date || '' });
+        });
+        (bd.industryDiscussions || []).slice(0, 5).forEach(d => {
+          if (d && d.title) evidencePool.push({ id: 'E' + evidencePool.length, type: `行业·${d.bizLine}`, label: d.title, url: d.url || '', date: d.date || '' });
+        });
+        const evidenceText = evidencePool.map(e => `[${e.id}] (${e.type} | ${e.date}) ${e.label}`).join('\n');
+
+        const prompt = `你是一位严谨的新能源与全球品牌战略顾问。请严格基于下面编号的【真实依据池】与【爱士惟底账】，围绕【${diagFocusMode}】输出纯 JSON（不要 markdown 代码块）。
+重要要求：每条诊断必须用方括号标注引用的依据编号（例如 [E1]、[E3]），绝不凭空编造未出现在依据池中的负面或事件；若某维度暂无外部抓取依据，需明确写明“基于内部底账推演”。
+JSON 字段：
+- positioningGap: 1. 心智定位与转型差距（引用具体依据编号，115字内）
+- painPointOpportunity: 2. 受众痛点与储能/AI Mode 破局策略（严守护栏：AI 仅落地 AI Mode，引用依据编号，115字内）
+- channelDiagnosis: 3. 5 平台社媒与渠道短板（引用 [E0] 真实基线数据，115字内）
+- riskWarning: 4. 舆情与竞品抢跑预警（仅基于真实依据池中的条目预警，引用依据编号，105字内）
 - actions: 数组，包含 3 条可执行行动项（分别对应 "30天快赢"、"季度重点战役"、"年度品牌资产"），每项含 horizon, audience, platform, action, kpi 字段。
 
 【爱士惟底账】
@@ -2959,14 +3025,8 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
 AI 护栏：${prof.aiGuardrail}
 本阶段课题：${prof.currentPriorities}
 
-【近期竞品动态】
-${compSnap}
-
-【近期爱士惟/Solplanet舆情】
-${sentSnap || '暂无新增负面预警'}
-
-【近期储能/工商储/地面电站/智慧能源受众讨论】
-${indSnap || '暂无新增抓取'}`;
+【真实依据池（含竞品动态/品牌舆情/行业热议/5平台数据）】
+${evidenceText}`;
         const raw = await callGeminiAI(prompt);
         if (raw) {
           try {
@@ -2983,7 +3043,8 @@ ${indSnap || '暂无新增抓取'}`;
               positioningGap: parsed.positioningGap || bd.latestDiagnosis.positioningGap,
               painPointOpportunity: parsed.painPointOpportunity || bd.latestDiagnosis.painPointOpportunity,
               channelDiagnosis: parsed.channelDiagnosis || bd.latestDiagnosis.channelDiagnosis,
-              riskWarning: parsed.riskWarning || bd.latestDiagnosis.riskWarning
+              riskWarning: parsed.riskWarning || bd.latestDiagnosis.riskWarning,
+              evidence: evidencePool
             };
             if (Array.isArray(parsed.actions) && parsed.actions.length > 0) {
               const newItems = parsed.actions.slice(0, 3).map((a, i) => ({
