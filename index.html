@@ -147,6 +147,10 @@
               <span class="flex items-center gap-2.5"><i data-lucide="radar" class="w-4 h-4"></i>竞品调研库</span>
               <span id="badgeCompetitors" class="text-[11px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">0</span>
             </button>
+            <button type="button" data-view="brand_diag" class="nav-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-gray-600 transition-colors">
+              <span class="flex items-center gap-2.5"><i data-lucide="compass" class="w-4 h-4"></i>爱士惟品牌诊断</span>
+              <span id="badgeBrandDiag" class="text-[11px] px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">新</span>
+            </button>
           </div>
         </div>
 
@@ -643,7 +647,7 @@
             { name: '视频号', followers: 4711, avgViews: 3800, engagementRate: 5.2, monthlyPosts: 10, leads: 24, note: '爱士惟 2026-12 实测粉丝基线' },
             { name: '抖音', followers: 2055, avgViews: 5200, engagementRate: 3.9, monthlyPosts: 14, leads: 15, note: '爱士惟 2026-12 实测粉丝基线' },
             { name: '小红书', followers: 0, avgViews: 0, engagementRate: 0, monthlyPosts: 0, leads: 0, note: '待冷启动 / 录入数据' },
-            { name: 'LinkedIn', followers: 0, avgViews: 0, engagementRate: 0, monthlyPosts: 0, leads: 0, note: 'Solplanet 海外主页（待导入）' }
+            { name: 'LinkedIn', followers: 0, avgViews: 0, engagementRate: 0, monthlyPosts: 0, leads: 0, note: '爱士惟 (AISWEI) LinkedIn 官方主页（待导入）' }
           ],
           monthlyTrend: [
             { month: '7月', posts: 26, views: 62000 },
@@ -656,7 +660,7 @@
           reviewNote: {
             month: '2026年12月',
             highlights: '爱士惟公众号、视频号、抖音三平台累计粉丝达 45,057（公众号 38,291 / 视频号 4,711 / 抖音 2,055）；场景化工程案例与节庆科技美学海报获得较高转发。',
-            issues: '小红书尚未正式冷启动；Solplanet LinkedIn 数据尚未并表；各平台后台复盘仍需统一归拢。',
+            issues: '小红书尚未正式冷启动；爱士惟 LinkedIn 数据尚未并表；各平台后台复盘仍需统一归拢。',
             nextActions: '1. 部署 TrendRadar 监测 16 家光储竞品与 Solplanet LinkedIn；\n2. 本地用 cheat-on-content 或月底 CSV 导出实现自动账号诊断；\n3. 每周在「营销观察与案例」沉淀 2 个高维 Campaign/视觉案例提升认知。'
           }
         },
@@ -672,9 +676,11 @@
     let draftStatusFilter = '全部';
     let activeDraftId = state.drafts[0]?.id || null;
     let caseCategoryFilter = '全部';
+    let caseRegionFilter = '全部';
     let activeCaseId = state.cases[0]?.id || null;
     let ideaTagFilter = '全部';
     let compTierFilter = '全部';
+    let compActionFilter = '全部';
     let skillLayerFilter = '全部';
     let chartInstances = {};
 
@@ -939,7 +945,7 @@
                 id: 'h_cloud_' + Date.now() + '_' + i,
                 title: h.title,
                 platform: h.platform || '公众号',
-                category: '营销情报',
+                category: h.category || '营销情报',
                 heat: h.heat || '云端自动抓取',
                 angle: h.angle || '点击标题直达原文查看详情',
                 url: h.url || '',
@@ -962,6 +968,8 @@
                 brand: bc.brand || '',
                 action: bc.action || '',
                 caseType: bc.caseType || bc.category || '整合 Campaign',
+                region: bc.region || ((bc.platform || '').includes('海外') ? '海外营销' : '国内营销'),
+                platformFocus: bc.platformFocus || bc.platform || '全平台',
                 sourceName: bc.sourceName || '精选营销案例',
                 title: bc.title,
                 category: bc.category || '整合 Campaign',
@@ -1008,7 +1016,64 @@
           });
         }
 
-        if (addedHot + addedCases + addedLogs > 0) {
+        let updatedSummary = false;
+        if (feed.competitorPlaybookSummary && feed.competitorPlaybookSummary !== state.competitorPlaybookSummary) {
+          state.competitorPlaybookSummary = feed.competitorPlaybookSummary;
+          state.competitorPlaybookUpdatedAt = feed.updatedAt || new Date().toISOString().slice(0, 10);
+          updatedSummary = true;
+        }
+        if (feed.brandGrowthInsight && feed.brandGrowthInsight !== state.brandGrowthInsight) {
+          state.brandGrowthInsight = feed.brandGrowthInsight;
+          state.brandGrowthUpdatedAt = feed.updatedAt || new Date().toISOString().slice(0, 10);
+          updatedSummary = true;
+        }
+        const bd = ensureBrandDiagState();
+        let addedSent = 0;
+        if (Array.isArray(feed.brandSentiment)) {
+          const existSent = new Set((bd.sentimentLogs || []).map(x => x.title));
+          feed.brandSentiment.slice().reverse().forEach((s, idx) => {
+            if (s && s.title && !existSent.has(s.title)) {
+              bd.sentimentLogs.unshift({
+                id: 'bs_cloud_' + Date.now() + '_' + idx,
+                date: s.date || new Date().toISOString().slice(0, 10),
+                platform: s.platform || '公开舆情',
+                sentiment: s.sentiment || '中性动态',
+                title: s.title,
+                url: s.url || '',
+                note: s.note || '点击原文查看详情',
+                image: ''
+              });
+              existSent.add(s.title);
+              addedSent++;
+            }
+          });
+        }
+        if (Array.isArray(feed.industryDiscussions)) {
+          const existInd = new Set((bd.industryDiscussions || []).map(x => x.title));
+          feed.industryDiscussions.slice().reverse().forEach((d, idx) => {
+            if (d && d.title && !existInd.has(d.title)) {
+              bd.industryDiscussions.unshift({
+                id: 'ind_cloud_' + Date.now() + '_' + idx,
+                date: d.date || new Date().toISOString().slice(0, 10),
+                bizLine: d.bizLine || '储能系统',
+                platform: d.platform || '行业讨论',
+                title: d.title,
+                url: d.url || '',
+                note: d.note || ''
+              });
+              existInd.add(d.title);
+              addedSent++;
+            }
+          });
+        }
+        if (feed.sentimentSummary && feed.sentimentSummary !== bd.sentimentSummary) {
+          bd.sentimentSummary = feed.sentimentSummary;
+          bd.sentimentUpdatedAt = feed.updatedAt || new Date().toISOString().slice(0, 10);
+          updatedSummary = true;
+        }
+        if (addedSent > 0) updatedSummary = true;
+
+        if (addedHot + addedCases + addedLogs > 0 || updatedSummary) {
           saveState();
           renderCurrentView();
           showToast(`云端同步完成：+${addedHot}热点 / +${addedCases}营销案例 / +${addedLogs}竞品动态`, 'success');
@@ -1074,6 +1139,12 @@
       document.getElementById('badgeDrafts').textContent = state.drafts.length;
       document.getElementById('badgeCases').textContent = state.cases.length;
       document.getElementById('badgeCompetitors').textContent = state.competitors.length;
+      const bdBadge = document.getElementById('badgeBrandDiag');
+      if (bdBadge) {
+        const bd = ensureBrandDiagState();
+        const negCnt = (bd.sentimentLogs || []).filter(x => x.sentiment === '负面预警').length;
+        bdBadge.textContent = negCnt > 0 ? `预警${negCnt}` : String((bd.sentimentLogs || []).length + (bd.industryDiscussions || []).length);
+      }
       document.getElementById('pillarKbCount').textContent = `${(state.ideas || []).length + state.cases.length + state.competitors.length} 条`;
       document.getElementById('pillarSkillCount').textContent = `${state.installedSkills.length}/${VERIFIED_SKILLS.length}`;
     }
@@ -1094,7 +1165,8 @@
       copywriting: '文案工坊 · 创作与去AI味流水线',
       cases: '营销观察与案例 · 品牌认知进化库',
       competitors: '光储竞品调研库 · 16大品牌监测',
-      analytics: '运营数据与月度复盘 · 5平台经营看板（含 Solplanet LinkedIn）',
+      brand_diag: '爱士惟品牌诊断与舆情策略 · 转型中枢',
+      analytics: '运营数据与月度复盘 · 5平台经营看板（含爱士惟 LinkedIn）',
       skills: 'Skill 与本地部署中心 · GitHub 精选栈'
     };
 
@@ -1122,6 +1194,7 @@
       else if (currentView === 'copywriting') renderCopywriting(main);
       else if (currentView === 'cases') renderCases(main);
       else if (currentView === 'competitors') renderCompetitors(main);
+      else if (currentView === 'brand_diag') renderBrandDiag(main);
       else if (currentView === 'analytics') renderAnalytics(main);
       else if (currentView === 'skills') renderSkills(main);
       lucide.createIcons();
@@ -1176,10 +1249,10 @@
           </div>
 
           <!-- Notice about local preview & TrendRadar -->
-          <div class="p-3 rounded-lg bg-indigo-50/60 border border-indigo-100 flex items-start justify-between gap-3 text-xs text-indigo-900">
+          <div class="p-3 rounded-lg bg-indigo-50/60 border border-indigo-100 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 text-xs text-indigo-900">
             <div class="flex items-start gap-2">
               <i data-lucide="info" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
-              <span>当前展示为可编辑示例热点。本地部署 <span class="font-semibold">TrendRadar</span> 或 <span class="font-semibold">last30days-skill-cn</span> 后，可将每日导出的 JSON 直接导入此雷达，实现自动更新。</span>
+              <span>已接入云端 <span class="font-semibold">TrendRadar</span> 11 大社媒热榜（抖音/微博/知乎/B站/头条等）与光储行业情报，工作日早 9 点自动推送，也可随时点顶部「同步云端」刷新。</span>
             </div>
             <button type="button" id="goSkillsFromHotspot" class="shrink-0 text-indigo-700 font-semibold hover:underline">查看部署命令 →</button>
           </div>
@@ -1517,6 +1590,103 @@
     // -------------------------------------------------------------------------
     // VIEW 2: COPYWRITING STUDIO
     // -------------------------------------------------------------------------
+    function runAutoComplianceScan(draft) {
+      const title = (draft && draft.title ? draft.title : '').trim();
+      const body = (draft && draft.body ? draft.body : '').trim();
+      const platform = (draft && draft.platform ? draft.platform : '公众号');
+      const paras = body.split(/\n+/).map(x => x.trim()).filter(Boolean);
+      const firstPara = paras[0] || '';
+
+      // 1. Opening cliché / PR fluff check
+      const openingClichés = ['赋能', '新篇章', '高质量发展', '携手共进', '里程碑', '值得关注的是', '随着', '综上所述', '绿色新丰景', '双重丰收', '开启了'];
+      const hitOpen = openingClichés.filter(w => firstPara.includes(w));
+      const c1Pass = body.length >= 20 && hitOpen.length === 0;
+      const c1Msg = !body ? '待输入正文后自动检测' : (c1Pass ? '首段切入自然，未发现公关套话' : `首段命中套话：${hitOpen.join('、')}（建议改用具体场景或实测数据切入）`);
+
+      // 2. AI-slop phrase check
+      const aiWords = ['总而言之', '不可否认', '值得注意的是', '显而易见', '不仅仅是', '静默秩序', '深度赋能', '闭环生态', '矩阵化', '全链路', '抓手', '底层逻辑', '心智占领'];
+      const hitAi = aiWords.filter(w => body.includes(w));
+      const c2Pass = body.length >= 20 && hitAi.length === 0;
+      const c2Msg = !body ? '待输入正文后自动检测' : (c2Pass ? '表达自然，未检出高频 AI 腔词' : `检出 AI 腔/空洞词：${hitAi.join('、')}`);
+
+      // 3. China Ad Law / Platform Risk Words check
+      const riskWords = ['第一', '最好', '顶级', '极致', '绝对', '100%', '唯一', '国家级', '全网最低', '永久', '零故障', '行业领先', '最牛', '吊打', '天花板'];
+      const hitRisk = riskWords.filter(w => (title + ' ' + body).includes(w));
+      const c3Pass = body.length >= 20 && hitRisk.length === 0;
+      const c3Msg = !body ? '待输入正文后自动检测' : (c3Pass ? '未检出广告法高危极限词' : `命中高危极限词：${hitRisk.join('、')}（如引用权威排名需标明第三方出处与年份，否则建议替换）`);
+
+      // 4. Placeholder / unverified data check
+      const phMatches = (title + ' ' + body).match(/(\[待[^\]]*\]|TBD|XXX|XX%|待补充|待核实|TODO)/gi) || [];
+      const c4Pass = body.length >= 20 && phMatches.length === 0;
+      const c4Msg = !body ? '待输入正文后自动检测' : (c4Pass ? '无残留占位符，请确认文中数据已核对一手口径' : `发现未填占位符：${[...new Set(phMatches)].join('、')}`);
+
+      // 5. Platform formatting & length check
+      let c5Pass = body.length >= 30;
+      let c5Msg = '排版与字数适配当前平台';
+      if (!body) {
+        c5Pass = false; c5Msg = '待输入正文后自动检测';
+      } else if (platform === '小红书') {
+        const issues = [];
+        if (title.length > 20) issues.push(`标题 ${title.length} 字（建议 ≤20 字）`);
+        if (body.length > 1000) issues.push(`正文 ${body.length} 字（建议 ≤1000 字）`);
+        if (paras.length < 2) issues.push('建议分短段落阅读');
+        c5Pass = issues.length === 0;
+        c5Msg = c5Pass ? `小红书适配良好（标题 ${title.length} 字，${paras.length} 段）` : issues.join('；');
+      } else if (platform === '公众号') {
+        const longParas = paras.filter(x => x.length > 220).length;
+        c5Pass = longParas === 0;
+        c5Msg = c5Pass ? `公众号手机阅读节奏良好（共 ${paras.length} 段）` : `有 ${longParas} 个段落超过 220 字，手机端显密，建议拆短段落`;
+      } else if (platform === '抖音' || platform === '视频号') {
+        c5Pass = firstPara.length <= 60;
+        c5Msg = c5Pass ? `${platform}开头钩子精炼（首句 ${firstPara.length} 字）` : `首句 ${firstPara.length} 字偏长，建议压缩到 40 字内做前 3 秒钩子`;
+      } else if (platform === 'LinkedIn') {
+        c5Pass = paras.length >= 2;
+        c5Msg = c5Pass ? `LinkedIn 专业分段清晰（${paras.length} 段）` : '建议分为 2-4 个简短段落并加核心观点句';
+      }
+
+      const items = [
+        { id: 'c1', title: '首段场景切入（去公关套话）', pass: c1Pass, msg: c1Msg },
+        { id: 'c2', title: '去 AI 腔与空洞词检测', pass: c2Pass, msg: c2Msg },
+        { id: 'c3', title: '广告法极限词与平台违禁词', pass: c3Pass, msg: c3Msg },
+        { id: 'c4', title: '占位符与数据完整性检测', pass: c4Pass, msg: c4Msg },
+        { id: 'c5', title: `${platform} 排版与字数适配`, pass: c5Pass, msg: c5Msg }
+      ];
+      const passed = items.filter(x => x.pass).length;
+      const score = Math.round((passed / items.length) * 100);
+      return { items, passed, score };
+    }
+
+    function renderAutoScanPanelHtml(draft) {
+      const scan = runAutoComplianceScan(draft);
+      const issues = scan.items.filter(x => !x.pass);
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-4 h-4 ${scan.score === 100 ? 'text-emerald-600' : 'text-amber-600'}"></i>
+            <span class="text-xs font-semibold text-gray-900">自动实时扫描 · 去 AI 味与平台合规检测</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold ${scan.score === 100 ? 'text-emerald-600' : 'text-indigo-600'}">自动评分 ${scan.score}%</span>
+            ${issues.length > 0 ? `<button type="button" id="aiAutoFixComplianceBtn" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-indigo-600 text-white hover:bg-indigo-700">✨ AI 一键修复 (${issues.length}项)</button>` : ''}
+          </div>
+        </div>
+        <div class="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
+          <div class="h-full ${scan.score === 100 ? 'bg-emerald-500' : (scan.score >= 60 ? 'bg-indigo-600' : 'bg-amber-500')} transition-all duration-200" style="width:${scan.score}%"></div>
+        </div>
+        <div class="space-y-2">
+          ${scan.items.map(item => `
+            <div class="flex items-start gap-2 text-xs">
+              <span class="mt-0.5 shrink-0 font-bold ${item.pass ? 'text-emerald-600' : 'text-amber-600'}">${item.pass ? '✓' : '!'}</span>
+              <div class="min-w-0 flex-1">
+                <span class="font-semibold ${item.pass ? 'text-gray-700' : 'text-gray-900'}">${esc(item.title)}：</span>
+                <span class="${item.pass ? 'text-gray-500' : 'text-amber-800 font-medium'} break-words">${esc(item.msg)}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
     function renderCopywriting(container) {
       const q = globalQuery.trim().toLowerCase();
       const statuses = ['全部', '选题池', '撰写中', '审校去AI味', '待发布', '已归档'];
@@ -1614,29 +1784,9 @@
                   <!-- Body Textarea -->
                   <textarea id="draftBodyInput" rows="12" class="w-full p-3.5 text-sm leading-relaxed text-gray-800 bg-gray-50/70 border border-gray-200 rounded-lg focus:bg-white focus:outline-none focus:border-gray-400 custom-scroll" placeholder="开始撰写你的平台原生文案...">${esc(active.body)}</textarea>
 
-                  <!-- De-AI & Compliance Self-Check -->
-                  <div class="p-4 rounded-xl bg-gray-50 border border-gray-200/80 space-y-3">
-                    <div class="flex items-center justify-between">
-                      <div class="flex items-center gap-2">
-                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
-                        <span class="text-xs font-semibold text-gray-900">发布前 · 去 AI 味与平台合规自检</span>
-                      </div>
-                      <span class="text-xs font-bold ${checkScore === 100 ? 'text-emerald-600' : 'text-indigo-600'}">就绪度 ${checkScore}%</span>
-                    </div>
-                    <div class="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                      <div class="h-full ${checkScore === 100 ? 'bg-emerald-500' : 'bg-indigo-600'} transition-all duration-200" style="width:${checkScore}%"></div>
-                    </div>
-                    <div class="space-y-2">
-                      ${DE_AI_CHECKLIST.map(c => {
-                        const checked = (active.checks || []).includes(c.id);
-                        return `
-                          <label class="flex items-start gap-2.5 text-xs text-gray-700 cursor-pointer select-none">
-                            <input type="checkbox" data-cid="${c.id}" class="deai-check mt-0.5 rounded border-gray-300 text-gray-900 focus:ring-0" ${checked ? 'checked' : ''} />
-                            <span class="${checked ? 'line-through text-gray-400' : ''}">${esc(c.label)}</span>
-                          </label>
-                        `;
-                      }).join('')}
-                    </div>
+                  <!-- Real-Time Auto De-AI & Compliance Scanner -->
+                  <div id="autoCompliancePanel" class="p-4 rounded-xl bg-gray-50 border border-gray-200/80 space-y-3">
+                    ${renderAutoScanPanelHtml(active)}
                   </div>
                 </div>
               `}
@@ -1667,16 +1817,42 @@
         const platSelect = document.getElementById('draftPlatformSelect');
         const statusSelect = document.getElementById('draftStatusSelect');
 
+        function refreshAutoScanUI() {
+          const panel = document.getElementById('autoCompliancePanel');
+          if (!panel) return;
+          panel.innerHTML = renderAutoScanPanelHtml(active);
+          lucide.createIcons();
+          const fixBtn = document.getElementById('aiAutoFixComplianceBtn');
+          if (fixBtn) {
+            fixBtn.addEventListener('click', async () => {
+              const scan = runAutoComplianceScan(active);
+              const issuesTxt = scan.items.filter(x => !x.pass).map(x => `- ${x.title}：${x.msg}`).join('\n');
+              const prompt = `你是资深品牌文案主编。请直接改写下面这篇【${active.platform}】文案，**逐一修复所有自动扫描出的合规与去AI味问题**，同时保留原有核心事实和数据、不要输出解释，只输出改写后的完整正文：\n\n【需修复的问题】\n${issuesTxt}\n\n【标题】${active.title}\n【正文】\n${active.body}`;
+              const res = await callGeminiAI(prompt);
+              if (res) {
+                active.body = res.trim();
+                active.updatedAt = new Date().toISOString().slice(0, 10);
+                saveState();
+                showToast('AI 已完成合规与去 AI 味自动修复', 'success');
+                renderCurrentView();
+              }
+            });
+          }
+        }
+        refreshAutoScanUI();
+
         titleInput.addEventListener('input', () => {
           active.title = titleInput.value;
           active.updatedAt = new Date().toISOString().slice(0, 10);
           saveState();
+          refreshAutoScanUI();
         });
         bodyInput.addEventListener('input', () => {
           active.body = bodyInput.value;
           active.updatedAt = new Date().toISOString().slice(0, 10);
           document.getElementById('draftCharCount').textContent = `${active.body.length} 字`;
           saveState();
+          refreshAutoScanUI();
         });
         platSelect.addEventListener('change', () => {
           active.platform = platSelect.value;
@@ -1735,27 +1911,28 @@ ${active.body}`;
           showToast('文案已删除');
           renderCurrentView();
         });
-        container.querySelectorAll('.deai-check').forEach(cb => {
-          cb.addEventListener('change', () => {
-            active.checks = active.checks || [];
-            if (cb.checked && !active.checks.includes(cb.dataset.cid)) active.checks.push(cb.dataset.cid);
-            if (!cb.checked) active.checks = active.checks.filter(x => x !== cb.dataset.cid);
-            saveState();
-            renderCurrentView();
-          });
-        });
+
       }
     }
 
     // -------------------------------------------------------------------------
     // VIEW 3: MARKETING CASES & COGNITIVE BASE ("我的认知" Style)
     // -------------------------------------------------------------------------
+    function inferCaseRegion(c) {
+      if (c.region === '国内营销' || c.region === '海外营销') return c.region;
+      const hay = `${c.platform || ''} ${c.sourceName || ''} ${c.source || ''}`.toLowerCase();
+      if (hay.includes('海外') || hay.includes('adweek') || hay.includes('thedrum') || hay.includes('campaignlive') || hay.includes('marketingdive')) return '海外营销';
+      return '国内营销';
+    }
+
     function renderCases(container) {
       const q = globalQuery.trim().toLowerCase();
-      const categories = ['全部', '整合 Campaign', '品牌定位与心智', '视觉与设计美学', '事件/跨界营销', 'B2B 破圈打法', '高维认知沉淀'];
+      const regions = ['全部', '国内营销', '海外营销'];
+      const categories = ['全部', '整合 Campaign', '国内平台打法', '品牌定位与心智', '视觉与设计美学', '事件/跨界营销', 'B2B 破圈打法', '高维认知沉淀'];
       const filtered = state.cases.filter(c => {
-        if (caseCategoryFilter !== '全部' && c.category !== caseCategoryFilter) return false;
-        if (q && !([c.title, c.distilled, c.excerpt, c.goal, c.logic, c.template].some(v => (v || '').toLowerCase().includes(q)))) return false;
+        if (caseRegionFilter !== '全部' && inferCaseRegion(c) !== caseRegionFilter) return false;
+        if (caseCategoryFilter !== '全部' && (c.caseType || c.category) !== caseCategoryFilter && c.category !== caseCategoryFilter) return false;
+        if (q && !([c.title, c.brand, c.action, c.distilled, c.excerpt, c.goal, c.logic, c.template, c.platformFocus].some(v => (v || '').toLowerCase().includes(q)))) return false;
         return true;
       });
 
@@ -1763,21 +1940,46 @@ ${active.body}`;
         activeCaseId = filtered[0]?.id || state.cases[0]?.id || null;
       }
       const active = state.cases.find(c => c.id === activeCaseId);
+      const cnCnt = state.cases.filter(c => inferCaseRegion(c) === '国内营销').length;
+      const glCnt = state.cases.filter(c => inferCaseRegion(c) === '海外营销').length;
 
       container.innerHTML = `
         <div class="view-fade space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 class="text-xl font-bold text-gray-900">营销观察与优秀案例 · 品牌认知进化库</h1>
-              <p class="text-xs text-gray-500 mt-0.5">${state.cases.length} 个深度拆解 · 面向 Brand Director 视角的整合 Campaign、创意打法、视觉审美与底层逻辑沉淀，不止于写文案。</p>
+              <h1 class="text-xl font-bold text-gray-900">营销观察与优秀案例 · 国内外品牌认知进化库</h1>
+              <p class="text-xs text-gray-500 mt-0.5">${state.cases.length} 个深度拆解（国内 ${cnCnt} · 海外 ${glCnt}）· 兼顾国内平台生态与全球品牌视角，持续沉淀品牌操盘阅历并赋能实战。</p>
             </div>
-            <button type="button" id="addCaseBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800 self-start sm:self-auto">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>拆解新案例
-            </button>
+            <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <button type="button" id="aiBrandGrowthBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>生成今日认知复盘
+              </button>
+              <button type="button" id="addCaseBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>拆解新案例
+              </button>
+            </div>
+          </div>
+
+          <div class="hairline-card p-4 bg-gradient-to-r from-amber-50/60 via-white to-indigo-50/60 border-indigo-100">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-gray-900">🧠 国内外双视角 · 认知成长洞察</span>
+                ${state.brandGrowthUpdatedAt ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-500">更新 ${esc(state.brandGrowthUpdatedAt)}</span>` : ''}
+              </div>
+              <span class="text-[11px] text-gray-500">国内平台精细打法 × 海外全球品牌叙事 → 个人认知复利</span>
+            </div>
+            <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(state.brandGrowthInsight || '云端升级后，每次同步将强制均衡精选「3 篇国内营销与平台案例 + 3 篇海外顶级品牌案例」，并自动提炼国内外营销打法对比、底层方法论与爱士惟/Solplanet 工作赋能建议。你也可以现在点右上角「生成今日认知复盘」立即提炼。')}</div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div class="lg:col-span-5 hairline-card p-4 space-y-3">
+              <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                ${regions.map(r => {
+                  const rCnt = r === '全部' ? state.cases.length : (r === '国内营销' ? cnCnt : glCnt);
+                  const label = r === '国内营销' ? '国内营销与平台' : (r === '海外营销' ? '海外与全球营销' : '全部视野');
+                  return `<button type="button" data-cregion="${r}" class="cregion-btn px-2.5 py-1 text-xs font-semibold rounded-lg border shrink-0 transition-colors ${caseRegionFilter === r ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}">${label} (${rCnt})</button>`;
+                }).join('')}
+              </div>
               <div class="flex flex-wrap gap-1.5">
                 ${categories.map(cat => `
                   <button type="button" data-ccat="${cat}" class="ccat-btn px-2.5 py-1 text-[11px] font-medium rounded-full transition-colors ${caseCategoryFilter === cat ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}">${cat}</button>
@@ -1787,20 +1989,24 @@ ${active.body}`;
               <div class="text-[11px] text-gray-400 pt-1">认知与案例条目 · ${filtered.length}</div>
 
               <div class="space-y-2 max-h-[580px] overflow-y-auto custom-scroll pr-1">
-                ${filtered.length === 0 ? `<div class="py-8 text-center text-xs text-gray-400">暂无匹配条目</div>` : filtered.map(c => `
+                ${filtered.length === 0 ? `<div class="py-8 text-center text-xs text-gray-400">当前筛选下暂无条目（点顶部「全部视野」或「同步云端」拉取最新国内外案例）</div>` : filtered.map(c => {
+                  const reg = inferCaseRegion(c);
+                  return `
                   <button type="button" data-cid="${c.id}" class="case-select-btn w-full text-left p-3 rounded-lg border transition-colors ${c.id === activeCaseId ? 'bg-gray-50 border-gray-900' : 'bg-white border-gray-100 hover:border-gray-300'}">
                     <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                       <div class="flex items-center gap-1 flex-wrap">
+                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${reg === '国内营销' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${reg}</span>
                         ${c.brand ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-900 text-white">${esc(c.brand)}</span>` : ''}
                         <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">${esc(c.caseType || c.category)}</span>
                       </div>
                       <span class="text-[10px] text-gray-400">${esc(c.date)}</span>
                     </div>
                     <div class="text-sm font-semibold text-gray-900 leading-snug">${esc(c.title)}</div>
-                    ${c.action ? `<div class="text-[11px] text-indigo-700 font-medium mt-1">动作：${esc(c.action)}</div>` : ''}
+                    ${c.action ? `<div class="text-[11px] text-indigo-700 font-medium mt-1">动作：${esc(c.action)}${c.platformFocus ? ` · 阵地：${esc(c.platformFocus)}` : ''}</div>` : ''}
                     <div class="text-xs text-gray-500 line-clamp-2 mt-1">${esc(c.distilled)}</div>
                   </button>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             </div>
 
@@ -1808,23 +2014,25 @@ ${active.body}`;
               ${!active ? `
                 <div class="hairline-card p-10 text-center text-sm text-gray-400">请选择或拆解一条优秀品牌营销案例</div>
               ` : `
-                <div class="hairline-card p-5 sm:p-6 space-y-4">
+                <div class="hairline-card p-4 sm:p-6 space-y-4 overflow-hidden">
                   <button type="button" id="mobileBackToCasesBtn" class="lg:hidden inline-flex items-center gap-1 text-xs font-medium text-indigo-600 mb-1">↑ 返回案例列表</button>
-                  <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0 flex-1">
+                  <div class="flex flex-col gap-3">
+                    <div class="min-w-0 w-full">
                       <div class="flex items-center gap-1.5 mb-2 flex-wrap">
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded ${inferCaseRegion(active) === '国内营销' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-sky-50 text-sky-700 border border-sky-200'}">${inferCaseRegion(active)}</span>
                         ${active.brand ? `<span class="text-xs font-bold px-2 py-0.5 rounded bg-gray-900 text-white">${esc(active.brand)}</span>` : ''}
-                        ${active.action ? `<span class="text-xs font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">${esc(active.action)}</span>` : ''}
+                        ${active.action ? `<span class="text-xs font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 break-words">${esc(active.action)}</span>` : ''}
                         <span class="text-xs font-medium px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">${esc(active.caseType || active.category)}</span>
+                        ${active.platformFocus ? `<span class="text-xs font-medium px-2 py-0.5 rounded bg-gray-100 text-gray-700">阵地：${esc(active.platformFocus)}</span>` : ''}
                       </div>
-                      <h2 class="text-lg font-bold text-gray-900 leading-snug">${esc(active.title)}</h2>
+                      <h2 class="text-base sm:text-lg font-bold text-gray-900 leading-snug break-words">${esc(active.title)}</h2>
                       <div class="text-xs text-gray-400 mt-1 flex items-center gap-2 flex-wrap">
                         <span>${esc(active.date)}</span>
                         <span>·</span>
-                        <span>${esc(active.sourceName || (/^https?:\/\//i.test(active.source || '') ? '点击右侧「打开原文」查看完整报道' : (active.source || '案例库')))}</span>
+                        <span class="break-all">${esc(active.sourceName || (/^https?:\/\//i.test(active.source || '') ? '点击下方「打开原文」查看完整报道' : (active.source || '案例库')))}</span>
                       </div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100">
                       ${/^https?:\/\//i.test((active.source || '').trim()) ? `<a href="${esc(active.source.trim())}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-sky-600 text-white rounded-lg hover:bg-sky-700">打开原文 <i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
                       <button type="button" id="aiEnrichCaseBtn" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">✨ AI 深度拆解</button>
                       <button type="button" id="editCaseBtn" class="px-2.5 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50">编辑</button>
@@ -1875,7 +2083,7 @@ ${active.body}`;
                   </div>
 
                   <div class="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100">
-                    <div class="flex items-center justify-between mb-1.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                       <span class="text-xs font-semibold text-indigo-900">5. 可迁移方法 & 工作启发（赋能品牌与全局思考）</span>
                       <button type="button" id="copyCaseTemplateBtn" class="text-[11px] font-medium text-indigo-700 hover:underline">复制拆解</button>
                     </div>
@@ -1889,8 +2097,33 @@ ${active.body}`;
       `;
 
       document.getElementById('addCaseBtn').addEventListener('click', openAddCaseModal);
+      container.querySelectorAll('.cregion-btn').forEach(btn => {
+        btn.addEventListener('click', () => { caseRegionFilter = btn.dataset.cregion; renderCurrentView(); });
+      });
       container.querySelectorAll('.ccat-btn').forEach(btn => {
         btn.addEventListener('click', () => { caseCategoryFilter = btn.dataset.ccat; renderCurrentView(); });
+      });
+      document.getElementById('aiBrandGrowthBtn').addEventListener('click', async () => {
+        const cnList = state.cases.filter(c => inferCaseRegion(c) === '国内营销').slice(0, 4).map(c => `[国内/${c.platformFocus || c.platform}] ${c.title}：${c.distilled}`).join('\n');
+        const glList = state.cases.filter(c => inferCaseRegion(c) === '海外营销').slice(0, 4).map(c => `[海外/${c.platformFocus || c.platform}] ${c.title}：${c.distilled}`).join('\n');
+        const prompt = `你是一位资深全球品牌营销导师。请基于以下【国内营销与平台案例】和【海外品牌营销案例】，为一位负责全球品牌与 MarCom（爱士惟 AISWEI / Solplanet）的品牌营销人提炼一份「国内外双视角·品牌认知成长复盘」（280字以内，分3点）：
+1. 国内外近期品牌打法的核心差异与共通底层逻辑；
+2. 值得沉淀进个人「品牌操盘方法论」的 1 个高阶认知模型；
+3. 对爱士惟国内（公众号/视频号/抖音/小红书）与海外（Solplanet LinkedIn/全球品牌）工作的 2 条直接落地启发。
+
+国内案例：
+${cnList || '暂无'}
+
+海外案例：
+${glList || '暂无'}`;
+        const res = await callGeminiAI(prompt);
+        if (res) {
+          state.brandGrowthInsight = res;
+          state.brandGrowthUpdatedAt = new Date().toISOString().slice(0, 10);
+          saveState();
+          showToast('今日品牌认知复盘已生成', 'success');
+          renderCurrentView();
+        }
       });
       container.querySelectorAll('.case-select-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -2027,28 +2260,65 @@ site:linkedin.com/posts/solplanet OR site:linkedin.com/company/solplanet @8 ~14d
 思格新能源 固德威 阳光电源 华为智能光伏 发布会 OR 营销 OR 案例 @10 ~7d
 麦田能源 锦浪科技 首航新能源 德业新能源 新品 OR 展会 OR 储能 @10 ~7d`;
 
+    function getCompSocialLinks(name) {
+      const m = name.match(/\(([^)]+)\)/);
+      const en = m ? m[1].trim() : name.trim();
+      const cn = name.replace(/\([^)]*\)/g, '').trim();
+      const qLi = encodeURIComponent(`site:linkedin.com/posts "${en}" OR site:linkedin.com/company "${en}"`);
+      const qYt = encodeURIComponent(`${en} solar inverter`);
+      const qXhs = encodeURIComponent(cn);
+      const qWx = encodeURIComponent(cn);
+      const qCamp = encodeURIComponent(`"${en}" OR "${cn}" (campaign OR exhibition OR Intersolar OR SNEC OR 发布会 OR 营销活动 OR 联名)`);
+      return {
+        linkedin: `https://www.google.com/search?q=${qLi}&tbs=qdr:m`,
+        youtube: `https://www.youtube.com/results?search_query=${qYt}&sp=CAI%253D`,
+        xhs: `https://www.xiaohongshu.com/search_result?keyword=${qXhs}&source=web_search_result_notes`,
+        wechat: `https://weixin.sogou.com/weixin?type=2&query=${qWx}`,
+        campaign: `https://www.google.com/search?q=${qCamp}&tbs=qdr:m`
+      };
+    }
+
+    function getCompActionBadgeClass(tag) {
+      const t = tag || '';
+      if (t.includes('社媒')) return 'bg-sky-50 border-sky-200 text-sky-700';
+      if (t.includes('战役') || t.includes('赞助') || t.includes('品牌')) return 'bg-purple-50 border-purple-200 text-purple-700';
+      if (t.includes('展会') || t.includes('活动') || t.includes('发声')) return 'bg-amber-50 border-amber-200 text-amber-700';
+      if (t.includes('渠道') || t.includes('安装商')) return 'bg-emerald-50 border-emerald-200 text-emerald-700';
+      if (t.includes('新品') || t.includes('GTM') || t.includes('技术')) return 'bg-indigo-50 border-indigo-200 text-indigo-700';
+      return 'bg-white border-slate-200 text-slate-600';
+    }
+
     function renderCompetitors(container) {
       const q = globalQuery.trim().toLowerCase();
       const tiers = ['全部', 'Tier 1 核心对标', 'Tier 2 延伸观察'];
+      const actionTags = ['全部', '社媒动态', '品牌战役/赞助', '展会/线下活动', '渠道/安装商营销', '新品/GTM发布'];
       const filtered = state.competitors.filter(cp => {
         if (compTierFilter !== '全部' && (cp.tier || 'Tier 1 核心对标') !== compTierFilter) return false;
+        if (compActionFilter !== '全部') {
+          const logs = cp.logs || [];
+          const hasAction = logs.some(l => (l.platform || '').includes(compActionFilter.split('/')[0]));
+          if (!hasAction) return false;
+        }
         if (!q) return true;
-        return [cp.name, cp.focus, cp.recentCampaign, cp.strength, cp.gap, cp.tier].some(f => (f || '').toLowerCase().includes(q));
+        return [cp.name, cp.focus, cp.recentCampaign, cp.strength, cp.gap, cp.tier, ...(cp.logs || []).map(l => l.title)].some(f => (f || '').toLowerCase().includes(q));
       });
 
       container.innerHTML = `
         <div class="view-fade space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 class="text-xl font-bold text-gray-900">光储竞品调研与营销监测（${state.competitors.length} 家）</h1>
-              <p class="text-xs text-gray-500 mt-0.5">已预置你的 8 家核心对标品牌 + 8 家行业延伸观察品牌，支持一键复制 TrendRadar 定时监测配置。</p>
+              <h1 class="text-xl font-bold text-gray-900">光储竞品调研与营销打法监测（${state.competitors.length} 家）</h1>
+              <p class="text-xs text-gray-500 mt-0.5">覆盖社媒动态、品牌战役、展会活动与渠道安装商打法，支持一键直达各竞品社媒阵地与 AI 全局总结。</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="aiCompLandscapeBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>AI 全局打法简报
+              </button>
               <button type="button" id="copyTrendRadarPvBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-lg hover:bg-indigo-100">
-                <i data-lucide="radar" class="w-3.5 h-3.5"></i>复制 16 品牌 TrendRadar 监控配置
+                <i data-lucide="radar" class="w-3.5 h-3.5"></i>复制监控配置
               </button>
               <button type="button" id="exportCompMdBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50">
-                <i data-lucide="copy" class="w-3.5 h-3.5"></i>复制调研简报
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>复制简报
               </button>
               <button type="button" id="addCompBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>新增竞品
@@ -2056,27 +2326,56 @@ site:linkedin.com/posts/solplanet OR site:linkedin.com/company/solplanet @8 ~14d
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
-            ${tiers.map(t => {
-              const cnt = t === '全部' ? state.competitors.length : state.competitors.filter(x => (x.tier || 'Tier 1 核心对标') === t).length;
-              return `<button type="button" data-ctier="${t}" class="ctier-btn px-3 py-1.5 text-xs font-medium rounded-lg border shrink-0 transition-colors ${compTierFilter === t ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}">${t} (${cnt})</button>`;
-            }).join('')}
+          <div class="hairline-card p-4 bg-gradient-to-r from-indigo-50/70 via-white to-sky-50/60 border-indigo-100">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-indigo-900">📡 近期竞品营销打法全局雷达</span>
+                ${state.competitorPlaybookUpdatedAt ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-indigo-100 text-indigo-600">更新 ${esc(state.competitorPlaybookUpdatedAt)}</span>` : ''}
+              </div>
+              <span class="text-[11px] text-gray-500">社媒 · 展会 · 赞助 · 安装商营销优先级高于常规新闻稿</span>
+            </div>
+            <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(state.competitorPlaybookSummary || '云端升级后将每日自动提炼 16 家竞品的「社媒/展会/品牌活动/渠道打法」全局洞察；你也可以现在点击右上角「AI 全局打法简报」立即生成一次综合研判。')}</div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+              ${tiers.map(t => {
+                const cnt = t === '全部' ? state.competitors.length : state.competitors.filter(x => (x.tier || 'Tier 1 核心对标') === t).length;
+                return `<button type="button" data-ctier="${t}" class="ctier-btn px-3 py-1.5 text-xs font-medium rounded-lg border shrink-0 transition-colors ${compTierFilter === t ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}">${t} (${cnt})</button>`;
+              }).join('')}
+            </div>
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span class="text-[11px] text-gray-400 shrink-0 mr-1">按营销动作筛选：</span>
+              ${actionTags.map(a => `<button type="button" data-caction="${a}" class="caction-btn px-2.5 py-1 text-[11px] font-medium rounded-md border shrink-0 transition-colors ${compActionFilter === a ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}">${a}</button>`).join('')}
+            </div>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${filtered.length === 0 ? `<div class="md:col-span-2 hairline-card p-10 text-center text-sm text-gray-400">暂无竞品记录，点击右上角「新增竞品」开始建立档案。</div>` : filtered.map(cp => `
-              <div class="hairline-card p-5 space-y-3 flex flex-col justify-between">
+            ${filtered.length === 0 ? `<div class="md:col-span-2 hairline-card p-10 text-center text-sm text-gray-400">当前筛选条件下暂无匹配竞品（点击上方「全部」查看全部 16 家，或点「同步云端」拉取最新社媒与活动监测）。</div>` : filtered.map(cp => {
+              const links = getCompSocialLinks(cp.name);
+              return `
+              <div class="hairline-card p-4 sm:p-5 space-y-3 flex flex-col justify-between overflow-hidden">
                 <div class="space-y-2.5">
                   <div class="flex items-start justify-between gap-2">
-                    <div>
+                    <div class="min-w-0 flex-1">
                       <span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded mb-1 ${(cp.tier || '').includes('Tier 1') ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-100 text-gray-600'}">${esc(cp.tier || 'Tier 1 核心对标')}</span>
-                      <h3 class="text-base font-bold text-gray-900">${esc(cp.name)}</h3>
-                      <div class="text-xs text-indigo-600 font-medium mt-0.5">${esc(cp.focus)}</div>
+                      <h3 class="text-base font-bold text-gray-900 break-words">${esc(cp.name)}</h3>
+                      <div class="text-xs text-indigo-600 font-medium mt-0.5 break-words">${esc(cp.focus)}</div>
                     </div>
-                    <button type="button" data-cpid="${cp.id}" class="del-comp-btn p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50" aria-label="删除竞品">
+                    <button type="button" data-cpid="${cp.id}" class="del-comp-btn p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 shrink-0" aria-label="删除竞品">
                       <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                   </div>
+
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] text-gray-400 font-medium">直达社媒/活动：</span>
+                    <a href="${links.linkedin}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">LinkedIn 近1月 ↗</a>
+                    <a href="${links.youtube}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">YouTube 最新 ↗</a>
+                    <a href="${links.xhs}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">小红书 ↗</a>
+                    <a href="${links.wechat}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">公众号文章 ↗</a>
+                    <a href="${links.campaign}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100">展会/Campaign ↗</a>
+                  </div>
+
                   <div class="text-xs text-gray-500 bg-gray-50 px-3 py-2 rounded-lg border border-gray-100">
                     <span class="font-semibold text-gray-700">更新节奏：</span>${esc(cp.cadence)}
                   </div>
@@ -2085,22 +2384,22 @@ site:linkedin.com/posts/solplanet OR site:linkedin.com/company/solplanet @8 ~14d
                   </div>
                   <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
                     <div class="flex items-center justify-between">
-                      <span class="text-[11px] font-semibold text-slate-700">近期真实抓取动态（点击直达原文）</span>
+                      <span class="text-[11px] font-semibold text-slate-700">近期营销与社媒动态（优先展示非新闻稿）</span>
                       <span class="text-[10px] text-slate-400">${(cp.logs || []).length} 条</span>
                     </div>
                     ${(cp.logs && cp.logs.length > 0) ? `
                       <ul class="space-y-1.5">
-                        ${cp.logs.slice(0, 3).map(l => `
+                        ${cp.logs.slice(0, 4).map(l => `
                           <li class="text-xs leading-snug flex items-start gap-1.5">
-                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600 font-medium shrink-0">${esc(l.platform || '动态')}</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded border font-medium shrink-0 ${getCompActionBadgeClass(l.platform)}">${esc(l.platform || '动态')}</span>
                             <div class="min-w-0 flex-1">
-                              ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline font-medium inline-flex items-center gap-1 break-words">${esc(l.title)} <i data-lucide="external-link" class="w-3 h-3 shrink-0"></i></a>` : `<span class="text-gray-800 font-medium">${esc(l.title)}</span>`}
+                              ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline font-medium inline-flex items-center gap-1 break-words">${esc(l.title)} <i data-lucide="external-link" class="w-3 h-3 shrink-0"></i></a>` : `<span class="text-gray-800 font-medium break-words">${esc(l.title)}</span>`}
                               <span class="text-[10px] text-slate-400 ml-1">${esc((l.date || '').slice(5))}</span>
                             </div>
                           </li>
                         `).join('')}
                       </ul>
-                    ` : `<div class="text-[11px] text-slate-400">近 7 天暂无该品牌新抓取动态（点顶部「同步云端」拉取最新，或点下方「动态档案」手动记录）。</div>`}
+                    ` : `<div class="text-[11px] text-slate-400">近 14 天暂无云端自动抓取记录（可点上方「LinkedIn/小红书/公众号」直达巡检，或点下方「动态档案」随手记录截图与打法）。</div>`}
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
                     <div class="p-3 rounded-lg bg-emerald-50/60 border border-emerald-100">
@@ -2121,13 +2420,38 @@ site:linkedin.com/posts/solplanet OR site:linkedin.com/company/solplanet @8 ~14d
                   <span class="text-[11px] text-gray-400">更新 ${esc(cp.updatedAt)}</span>
                 </div>
               </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         </div>
       `;
 
       container.querySelectorAll('.ctier-btn').forEach(btn => {
         btn.addEventListener('click', () => { compTierFilter = btn.dataset.ctier; renderCurrentView(); });
+      });
+      container.querySelectorAll('.caction-btn').forEach(btn => {
+        btn.addEventListener('click', () => { compActionFilter = btn.dataset.caction; renderCurrentView(); });
+      });
+      document.getElementById('aiCompLandscapeBtn').addEventListener('click', async () => {
+        const snapshot = state.competitors.map(cp => {
+          const logs = (cp.logs || []).slice(0, 3).map(l => `[${l.platform}] ${l.title}`).join('；');
+          return `- ${cp.name}（${cp.tier}）：${logs || cp.recentCampaign}`;
+        }).join('\n');
+        const prompt = `你是光储新能源行业品牌营销总监。请基于以下 16 家竞品的最新动态，输出一份精炼的「近期光储竞品营销打法全局雷达」（280字以内，分3点）：
+1. 社媒与内容打法趋势（谁在 LinkedIn/YouTube/国内社媒做场景化、视觉化或安装商内容）；
+2. 近期核心营销活动/展会/赞助/新品 GTM 动作；
+3. 对爱士惟 (AISWEI) / Solplanet 下阶段品牌传播与差异化破局的 2 条具体建议。
+
+竞品动态汇总：
+${snapshot}`;
+        const res = await callGeminiAI(prompt);
+        if (res) {
+          state.competitorPlaybookSummary = res;
+          state.competitorPlaybookUpdatedAt = new Date().toISOString().slice(0, 10);
+          saveState();
+          showToast('AI 竞品全局打法雷达已更新', 'success');
+          renderCurrentView();
+        }
       });
       document.getElementById('copyTrendRadarPvBtn').addEventListener('click', () => {
         copyText(TRENDRADAR_PV_CONFIG, '已复制 16 品牌 + Solplanet LinkedIn 的 TrendRadar 监控配置');
@@ -2181,6 +2505,583 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
           renderCurrentView();
         });
       });
+    }
+
+
+    // -------------------------------------------------------------------------
+    // VIEW 4.5: AISWEI BRAND DIAGNOSIS, SENTIMENT & STRATEGY HUB
+    // -------------------------------------------------------------------------
+    let brandDiagTab = 'diagnosis'; // profile | sentiment | diagnosis | plan
+    let sentimentFilter = '全部';
+    let indBizFilter = '全部';
+    let diagFocusMode = '全局品牌转型诊断';
+    let activeDiagArchiveId = null;
+
+    function ensureBrandDiagState() {
+      if (!state.brandDiag) {
+        state.brandDiag = {
+          profile: {
+            positioning: '智慧能源解决方案提供商（从“光伏逆变器厂商”向“光储智慧能源解决方案品牌”心智跃迁）',
+            coreStrength: '户用光伏（爱士惟核心强势产品，市占基本第一；核心资产：可靠性、品质与渠道基本盘）',
+            growthFocus: '1. 户用及小型工商储能系统（储能逆变器、储能电池、小型工商光储）\n2. 中大型工商业储能（工商储 PCS、工商业光储解决方案）\n3. 地面电站（大功率组串/集中式逆变器、构网型、EPC/央国企与海外大型电站）',
+            aiGuardrail: 'AI 是公司战略方向，但目前产品尚未全面落地，仅落地 AI Mode。传播与诊断严守务实边界：讲清智慧能源演进方向与 AI Mode 的实际省心/收益价值，严禁过度承诺未落地 AI 功能。',
+            globalSynergy: 'AISWEI（爱士惟）深耕国内与全球母品牌背书，Solplanet（尚唯斯）主攻海外市场，需保持视觉与技术信任资产协同。',
+            currentPriorities: '推动受众认知从“户用逆变器第一”延伸至“储能系统 + 工商储 PCS + 地面电站”解决方案；同步推进小红书冷启动与爱士惟 LinkedIn 阵地建设。'
+          },
+          sentimentSummary: '',
+          sentimentUpdatedAt: '',
+          sentimentLogs: [],
+          industryDiscussions: [],
+          latestDiagnosis: {
+            id: 'diag_init',
+            date: new Date().toISOString().slice(0, 10),
+            focus: '全局品牌转型诊断',
+            positioningGap: '户用光伏市占第一为爱士惟建立了极强的“可靠硬件”基本盘，但在工商业储能（PCS）与地面电站等高客单 B2B 赛道，受众容易仍将品牌停留在“户用逆变器厂商”。需要用标杆工程实测与系统级方案叙事完成心智升维。',
+            painPointOpportunity: '户用及小工商储用户最焦虑“回本周期、静音散热与售后响应”；工商储与地面电站 EPC 最看重“安全消防、收益测算与并网稳定性”。可用“户用第一验证过的品质可靠性”背书储能新曲线，用 AI Mode 的务实省心体验替代空洞 AI 概念。',
+            channelDiagnosis: '公众号（38,291粉）是核心深度信任阵地，适合承接地面电站/工商储标杆案例与技术白皮书；视频号/抖音适合做工程现场与安装商口碑；小红书与爱士惟 LinkedIn 处于冷启动窗口，建议分别切入“户用及小工商储避坑科普”与“全球智慧能源/Solplanet 协同”。',
+            riskWarning: '竞品（如思格、华为、阳光、固德威）正高频用“AI 能源”“场景化极简美学”抢占智慧能源话语权。爱士惟在 AI 尚未全线落地阶段切忌跟风喊概念，应坚持“真实落地功能（AI Mode）+ 实测工程数据”的差异化可信度打法。'
+          },
+          diagnosisHistory: [],
+          actionPlans: [
+            { id: 'ap_1', horizon: '30天快赢', audience: '户用及小工商安装商/业主', platform: '公众号 / 小红书', action: '打造「从户用第一到储能安心」系列科普与实测对比，用真实工况数据建立储能逆变器与电池信任', kpi: '产出 4 篇深度/图文，沉淀可复用安装商转发素材', done: false },
+            { id: 'ap_2', horizon: '季度重点战役', audience: '工商储业主 / EPC / 地面电站客户', platform: '公众号 / 视频号 / 展会', action: '围绕工商储 PCS 与地面电站（如沿海/复杂工况实测）输出“工程实证 + 收益账本”标杆案例矩阵', kpi: '完成 3 个标杆工程多模态案例（长文+短视频+一页纸）', done: false },
+            { id: 'ap_3', horizon: '年度品牌资产', audience: '海内外全渠道受众', platform: '全平台 / 爱士惟 LinkedIn', action: '建立「智慧能源解决方案提供商」统一叙事框架与 AI Mode 务实体验手册，避免概念透支，持续强化 AISWEI × Solplanet 全球科技感识别', kpi: '形成年度品牌叙事指南与季度舆情/竞品复盘闭环', done: false }
+          ]
+        };
+      }
+      return state.brandDiag;
+    }
+
+    function getSentimentBadgeClass(s) {
+      if (s === '负面预警') return 'bg-rose-50 text-rose-700 border-rose-200';
+      if (s === '正向口碑') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+
+    function renderBrandDiag(container) {
+      const bd = ensureBrandDiagState();
+      const prof = bd.profile;
+      const latestPlat = state.analytics[state.analytics.length - 1] || {};
+      const negCount = (bd.sentimentLogs || []).filter(x => x.sentiment === '负面预警').length;
+      const diag = activeDiagArchiveId
+        ? (bd.diagnosisHistory.find(x => x.id === activeDiagArchiveId) || bd.latestDiagnosis)
+        : bd.latestDiagnosis;
+
+      const tabs = [
+        { id: 'diagnosis', label: '四维品牌诊断' },
+        { id: 'sentiment', label: `受众舆情与品类雷达 (${(bd.sentimentLogs || []).length + (bd.industryDiscussions || []).length})` },
+        { id: 'plan', label: `行动计划与归档 (${(bd.actionPlans || []).length})` },
+        { id: 'profile', label: '爱士惟转型底账' }
+      ];
+
+      const focusOptions = [
+        '全局品牌转型诊断',
+        '户用及小工商储心智破局',
+        '工商储 PCS 与地面电站 B2B 信任背书',
+        'AI Mode 务实表达与智慧能源定位',
+        '5 平台社媒阵地与声量增长'
+      ];
+
+      const filteredSent = (bd.sentimentLogs || []).filter(x => sentimentFilter === '全部' || x.sentiment === sentimentFilter);
+      const filteredInd = (bd.industryDiscussions || []).filter(x => indBizFilter === '全部' || x.bizLine === indBizFilter);
+
+      container.innerHTML = `
+        <div class="view-fade space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-xl font-bold text-gray-900">爱士惟品牌诊断与舆情策略</h1>
+              <p class="text-xs text-gray-500 mt-0.5">锚定「智慧能源解决方案提供商」新定位，打通自有底账 × 16 家竞品 × 受众舆情与品类讨论，直接输出下一步方向。</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="copyBrandDiagMdBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>复制汇报简报
+              </button>
+              <button type="button" id="runBrandDiagBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>结合最新数据生成诊断
+              </button>
+            </div>
+          </div>
+
+          <!-- Strategic Summary Strip -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="hairline-card p-3.5">
+              <div class="text-[11px] text-gray-400">最新品牌定位</div>
+              <div class="text-xs font-bold text-gray-900 mt-1">智慧能源解决方案提供商</div>
+              <div class="text-[10px] text-indigo-600 mt-0.5">户用光伏基本盘市占第一</div>
+            </div>
+            <div class="hairline-card p-3.5">
+              <div class="text-[11px] text-gray-400">三大开发主战场</div>
+              <div class="text-xs font-bold text-gray-900 mt-1">户用/小工商储 · 工商储PCS · 地面电站</div>
+              <div class="text-[10px] text-emerald-600 mt-0.5">AI 战略护栏：仅落地 AI Mode</div>
+            </div>
+            <div class="hairline-card p-3.5">
+              <div class="text-[11px] text-gray-400">品牌舆情监测</div>
+              <div class="text-sm font-bold ${negCount > 0 ? 'text-rose-600' : 'text-gray-900'} mt-1">${(bd.sentimentLogs || []).length} 条 ${negCount > 0 ? `（预警 ${negCount}）` : ''}</div>
+              <div class="text-[10px] text-gray-500 mt-0.5">品类痛点讨论 ${(bd.industryDiscussions || []).length} 条</div>
+            </div>
+            <div class="hairline-card p-3.5">
+              <div class="text-[11px] text-gray-400">5 平台最新基线（${esc(latestPlat.month || '当前')}）</div>
+              <div class="text-xs font-bold text-gray-900 mt-1">公众号 ${(latestPlat.wechat || 38291).toLocaleString()} · 视频号 ${(latestPlat.channels || 4711).toLocaleString()}</div>
+              <div class="text-[10px] text-gray-500 mt-0.5">抖音 ${(latestPlat.douyin || 2055).toLocaleString()} · 小红书/LinkedIn 拓新</div>
+            </div>
+          </div>
+
+          <!-- Sub-tabs -->
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            ${tabs.map(t => `
+              <button type="button" data-bdtab="${t.id}" class="bd-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg border shrink-0 transition-colors ${brandDiagTab === t.id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}">${t.label}</button>
+            `).join('')}
+          </div>
+
+          ${brandDiagTab === 'diagnosis' ? `
+            <div class="space-y-4">
+              <div class="hairline-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-indigo-50/40 border-indigo-100">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-semibold text-indigo-900">诊断聚焦视角：</span>
+                  <select id="diagFocusSelect" class="text-xs border border-indigo-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-800">
+                    ${focusOptions.map(o => `<option value="${o}" ${diagFocusMode === o ? 'selected' : ''}>${o}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="text-[11px] text-gray-500">当前查看：${esc(diag.date)} · ${esc(diag.focus || '全局品牌转型诊断')}</div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="hairline-card p-4 sm:p-5 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <span class="text-xs font-bold text-indigo-900">1. 心智定位与转型差距</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">户用第一 → 智慧能源</span>
+                  </div>
+                  <p class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(diag.positioningGap)}</p>
+                </div>
+                <div class="hairline-card p-4 sm:p-5 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <span class="text-xs font-bold text-emerald-900">2. 受众痛点与储能 / AI Mode 破局</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">务实可信表达</span>
+                  </div>
+                  <p class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(diag.painPointOpportunity)}</p>
+                </div>
+                <div class="hairline-card p-4 sm:p-5 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <span class="text-xs font-bold text-sky-900">3. 5 平台社媒与渠道短板</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-sky-50 text-sky-700">国内+爱士惟 LinkedIn</span>
+                  </div>
+                  <p class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(diag.channelDiagnosis)}</p>
+                </div>
+                <div class="hairline-card p-4 sm:p-5 space-y-2 bg-amber-50/40 border-amber-100">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <span class="text-xs font-bold text-amber-900">4. 舆情与竞品抢跑预警</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800">风险防线</span>
+                  </div>
+                  <p class="text-xs text-amber-950 leading-relaxed whitespace-pre-line">${esc(diag.riskWarning)}</p>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${brandDiagTab === 'sentiment' ? `
+            <div class="space-y-4">
+              <div class="hairline-card p-4 bg-gradient-to-r from-sky-50/60 via-white to-emerald-50/50 border-sky-100 space-y-2">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-gray-900">📡 受众舆情与品类痛点 AI 摘要</span>
+                    ${bd.sentimentUpdatedAt ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-500">更新 ${esc(bd.sentimentUpdatedAt)}</span>` : ''}
+                  </div>
+                  <button type="button" id="aiSynthSentimentBtn" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-indigo-600 text-white hover:bg-indigo-700 self-start sm:self-auto">✨ 立即 AI 提炼痛点</button>
+                </div>
+                <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(bd.sentimentSummary || '云端配置新增舆情与品类 RSS 后，每日自动汇总受众对爱士惟/Solplanet 的评价及对储能系统、工商储 PCS、地面电站、智慧能源的真实痛点；也可随手在下方录入小红书/抖音/安装商群评论后点右侧按钮提炼。')}</div>
+              </div>
+
+              <!-- 1-Click Social & Community Inspection Links -->
+              <div class="hairline-card p-4 space-y-2">
+                <div class="text-xs font-semibold text-gray-800">🔍 一键直达各平台巡检真实评论与受众讨论（补齐登录墙）</div>
+                <div class="flex flex-wrap gap-1.5">
+                  <a href="https://www.xiaohongshu.com/search_result?keyword=%E7%88%B1%E5%A3%AB%E6%83%9F&source=web_search_result_notes" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">小红书：爱士惟 ↗</a>
+                  <a href="https://www.xiaohongshu.com/search_result?keyword=%E6%88%B7%E7%94%A8%E5%82%A8%E8%83%BD%E9%81%BF%E5%9D%91&source=web_search_result_notes" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">小红书：户储/逆变器避坑 ↗</a>
+                  <a href="https://www.douyin.com/search/%E7%88%B1%E5%A3%AB%E6%83%9F%20%E9%80%86%E5%8F%98%E5%99%A8" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-gray-100 text-gray-800 border border-gray-200 hover:bg-gray-200">抖音：爱士惟/逆变器 ↗</a>
+                  <a href="https://www.zhihu.com/search?type=content&q=%E5%B7%A5%E5%95%86%E4%B8%9A%E5%82%A8%E8%83%BD%20%E9%80%86%E5%8F%98%E5%99%A8" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">知乎：工商储与逆变器讨论 ↗</a>
+                  <a href="https://www.reddit.com/search/?q=Solplanet+OR+AISWEI+inverter&sort=new" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100">Reddit：Solplanet 真实用户 ↗</a>
+                  <a href="https://www.productreview.com.au/listings/solplanet" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">ProductReview：澳洲口碑 ↗</a>
+                </div>
+              </div>
+
+              <!-- Quick Manual Comment / Screenshot Capture -->
+              <div class="hairline-card p-4 space-y-3">
+                <div class="text-xs font-bold text-gray-900">+ 随手录入真实评论 / 安装商反馈 / 行业吐槽（参与后续品牌诊断）</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <select id="sentPlatInput" class="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white">
+                    <option value="小红书评论">小红书评论</option>
+                    <option value="抖音/视频号评论">抖音/视频号评论</option>
+                    <option value="公众号留言">公众号留言</option>
+                    <option value="安装商/客户群反馈">安装商/客户群反馈</option>
+                    <option value="Reddit/海外社区">Reddit/海外社区</option>
+                    <option value="知乎/行业论坛">知乎/行业论坛</option>
+                  </select>
+                  <select id="sentToneInput" class="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white">
+                    <option value="中性动态">中性疑问 / 需求</option>
+                    <option value="负面预警">负面吐槽 / 风险预警</option>
+                    <option value="正向口碑">正向口碑 / 好评</option>
+                  </select>
+                  <input id="sentUrlInput" type="text" placeholder="原文链接（选填）" class="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                </div>
+                <textarea id="sentTextInput" rows="2" placeholder="直接粘贴你在评论区、群聊或外网看到的用户原话、安装商痛点或产品评价..." class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white focus:outline-none focus:border-indigo-400"></textarea>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-[11px] text-gray-400">入库后既可一键转为科普/回应选题，也会自动喂给「四维品牌诊断」</span>
+                  <button type="button" id="addSentLogBtn" class="px-3.5 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800">存入舆情库</button>
+                </div>
+              </div>
+
+              <!-- Two-Column Lists: Brand Sentiment & Industry Discussions -->
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="hairline-card p-4 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-gray-900">爱士惟 / Solplanet 舆情池 (${filteredSent.length})</span>
+                    <div class="flex items-center gap-1">
+                      ${['全部', '负面预警', '正向口碑', '中性动态'].map(st => `
+                        <button type="button" data-sfilt="${st}" class="sfilt-btn px-2 py-0.5 text-[10px] rounded border ${sentimentFilter === st ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200'}">${st}</button>
+                      `).join('')}
+                    </div>
+                  </div>
+                  <div class="space-y-2 max-h-[460px] overflow-y-auto custom-scroll pr-1">
+                    ${filteredSent.length === 0 ? `<div class="py-8 text-center text-xs text-gray-400">暂无匹配舆情（点顶部「同步云端」拉取公开舆情，或在上方随手贴入评论）</div>` : filteredSent.map(s => `
+                      <div class="p-3 rounded-lg border border-gray-100 bg-gray-50/70 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded border ${getSentimentBadgeClass(s.sentiment)}">${esc(s.sentiment)}</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-600">${esc(s.platform)}</span>
+                          </div>
+                          <span class="text-[10px] text-gray-400">${esc(s.date)}</span>
+                        </div>
+                        <div class="text-xs font-semibold text-gray-900 leading-snug break-words">
+                          ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline">${esc(s.title)} ↗</a>` : esc(s.title)}
+                        </div>
+                        ${s.note && s.note !== s.title ? `<div class="text-[11px] text-gray-600 leading-relaxed break-words">${esc(s.note)}</div>` : ''}
+                        <div class="flex items-center justify-end gap-2 pt-1">
+                          <button type="button" data-sent2draft="${s.id}" class="sent-to-draft-btn text-[10px] font-medium text-indigo-600 hover:underline">→ 转为回应/科普选题</button>
+                          <button type="button" data-delsent="${s.id}" class="del-sent-btn text-[10px] text-gray-400 hover:text-rose-600">删除</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="hairline-card p-4 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-gray-900">储能 / 工商储 / 地面电站 / 智慧能源热议 (${filteredInd.length})</span>
+                    <div class="flex flex-wrap items-center gap-1">
+                      ${['全部', '户用及小工商储', '工商储PCS', '地面电站', '智慧能源与AI', '户用光伏'].map(b => `
+                        <button type="button" data-ibiz="${b}" class="ibiz-btn px-2 py-0.5 text-[10px] rounded border ${indBizFilter === b ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200'}">${b}</button>
+                      `).join('')}
+                    </div>
+                  </div>
+                  <div class="space-y-2 max-h-[460px] overflow-y-auto custom-scroll pr-1">
+                    ${filteredInd.length === 0 ? `<div class="py-8 text-center text-xs text-gray-400">暂无匹配品类讨论（更新 config.yaml 并跑一次云端同步后自动填充）</div>` : filteredInd.map(d => `
+                      <div class="p-3 rounded-lg border border-gray-100 bg-white space-y-1.5">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">${esc(d.bizLine)}</span>
+                            <span class="text-[10px] text-gray-500">${esc(d.platform)}</span>
+                          </div>
+                          <span class="text-[10px] text-gray-400">${esc(d.date)}</span>
+                        </div>
+                        <div class="text-xs font-semibold text-gray-900 leading-snug break-words">
+                          ${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline">${esc(d.title)} ↗</a>` : esc(d.title)}
+                        </div>
+                        ${d.note ? `<div class="text-[11px] text-gray-500 line-clamp-2">${esc(d.note)}</div>` : ''}
+                        <div class="flex items-center justify-end pt-1">
+                          <button type="button" data-ind2draft="${d.id}" class="ind-to-draft-btn text-[10px] font-medium text-indigo-600 hover:underline">→ 转为内容选题</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${brandDiagTab === 'plan' ? `
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div class="lg:col-span-8 hairline-card p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-sm font-bold text-gray-900">下一步方向与可执行行动清单</h2>
+                  <span class="text-[11px] text-gray-400">已完成 ${(bd.actionPlans || []).filter(x => x.done).length} / ${(bd.actionPlans || []).length}</span>
+                </div>
+                <div class="space-y-2.5">
+                  ${(bd.actionPlans || []).map(ap => `
+                    <div class="p-3.5 rounded-xl border ${ap.done ? 'bg-gray-50 border-gray-100 opacity-70' : 'bg-white border-gray-200'} space-y-1.5">
+                      <div class="flex items-start justify-between gap-2">
+                        <label class="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
+                          <input type="checkbox" data-apcheck="${ap.id}" class="ap-check mt-0.5 rounded border-gray-300 text-indigo-600" ${ap.done ? 'checked' : ''} />
+                          <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                              <span class="text-[10px] font-bold px-2 py-0.5 rounded ${ap.horizon.includes('30') ? 'bg-emerald-50 text-emerald-700' : (ap.horizon.includes('季度') ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-900 text-white')}">${esc(ap.horizon)}</span>
+                              <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">受众：${esc(ap.audience)}</span>
+                              <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">阵地：${esc(ap.platform)}</span>
+                            </div>
+                            <div class="text-xs font-semibold text-gray-900 leading-relaxed ${ap.done ? 'line-through' : ''}">${esc(ap.action)}</div>
+                            ${ap.kpi ? `<div class="text-[11px] text-gray-500 mt-1">衡量指标：${esc(ap.kpi)}</div>` : ''}
+                          </div>
+                        </label>
+                      </div>
+                      <div class="flex items-center justify-end gap-3 pt-1">
+                        <button type="button" data-ap2draft="${ap.id}" class="ap-to-draft-btn text-[11px] font-medium text-indigo-600 hover:underline">→ 拆解为文案选题</button>
+                        <button type="button" data-delap="${ap.id}" class="del-ap-btn text-[11px] text-gray-400 hover:text-rose-600">删除</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="pt-3 border-t border-gray-100 flex flex-col sm:flex-row gap-2">
+                  <select id="newApHorizon" class="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white">
+                    <option value="30天快赢">30天快赢</option>
+                    <option value="季度重点战役">季度重点战役</option>
+                    <option value="年度品牌资产">年度品牌资产</option>
+                  </select>
+                  <input id="newApAction" type="text" placeholder="手动补充一条品牌行动计划..." class="flex-1 text-xs border border-gray-200 rounded-lg px-3 py-1.5 bg-white" />
+                  <button type="button" id="addApBtn" class="px-3.5 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800 shrink-0">+ 添加计划</button>
+                </div>
+              </div>
+
+              <div class="lg:col-span-4 hairline-card p-5 space-y-3">
+                <h2 class="text-sm font-bold text-gray-900">历史诊断归档 (${(bd.diagnosisHistory || []).length})</h2>
+                <p class="text-[11px] text-gray-500">每次生成新诊断自动沉淀，方便月度/季度复盘爱士惟品牌转型演进。</p>
+                <div class="space-y-2 max-h-[420px] overflow-y-auto custom-scroll">
+                  <button type="button" data-darch="" class="darch-btn w-full text-left p-2.5 rounded-lg border text-xs ${!activeDiagArchiveId ? 'bg-indigo-50 border-indigo-300 font-semibold text-indigo-900' : 'bg-white border-gray-100 text-gray-700 hover:bg-gray-50'}">
+                    <div>当前最新诊断 · ${esc(bd.latestDiagnosis.date)}</div>
+                    <div class="text-[10px] text-gray-500 mt-0.5">${esc(bd.latestDiagnosis.focus)}</div>
+                  </button>
+                  ${(bd.diagnosisHistory || []).map(h => `
+                    <button type="button" data-darch="${h.id}" class="darch-btn w-full text-left p-2.5 rounded-lg border text-xs ${activeDiagArchiveId === h.id ? 'bg-indigo-50 border-indigo-300 font-semibold text-indigo-900' : 'bg-white border-gray-100 text-gray-700 hover:bg-gray-50'}">
+                      <div>${esc(h.date)} · ${esc(h.focus)}</div>
+                      <div class="text-[10px] text-gray-500 line-clamp-1 mt-0.5">${esc(h.positioningGap)}</div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${brandDiagTab === 'profile' ? `
+            <div class="hairline-card p-5 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <h2 class="text-sm font-bold text-gray-900">爱士惟品牌转型底账（每次 AI 诊断的核心锚点）</h2>
+                  <p class="text-[11px] text-gray-500 mt-0.5">已预置你确认的最新业务定位与 AI 传播护栏，业务阶段变化时可随时编辑保存。</p>
+                </div>
+                <button type="button" id="saveBrandProfileBtn" class="px-3.5 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800 shrink-0 self-start sm:self-auto">保存底账</button>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">最新品牌定位</label>
+                  <textarea id="bpPositioning" rows="2" class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white">${esc(prof.positioning)}</textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">优势基本盘（护城河）</label>
+                  <textarea id="bpStrength" rows="2" class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white">${esc(prof.coreStrength)}</textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">接下来三大业务开发重点</label>
+                  <textarea id="bpGrowth" rows="4" class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white">${esc(prof.growthFocus)}</textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-amber-800 mb-1">AI 战略传播护栏（防过度承诺）</label>
+                  <textarea id="bpAiGuardrail" rows="4" class="w-full text-xs border border-amber-200 rounded-lg p-2.5 bg-amber-50/30">${esc(prof.aiGuardrail)}</textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">AISWEI × Solplanet 国内外协同</label>
+                  <textarea id="bpSynergy" rows="2" class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white">${esc(prof.globalSynergy)}</textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-gray-700 mb-1">本阶段核心课题 / 重点战役</label>
+                  <textarea id="bpPriorities" rows="2" class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white">${esc(prof.currentPriorities)}</textarea>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      // Bind sub-tabs
+      container.querySelectorAll('.bd-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => { brandDiagTab = btn.dataset.bdtab; renderCurrentView(); });
+      });
+
+      // Copy Markdown Report
+      document.getElementById('copyBrandDiagMdBtn').addEventListener('click', () => {
+        const md = `# 爱士惟 (AISWEI) 品牌诊断与策略简报（${diag.date}）\n\n` +
+          `## 品牌定位与业务重点\n- **定位**：${prof.positioning}\n- **基本盘**：${prof.coreStrength}\n- **重点开发业务**：\n${prof.growthFocus}\n- **AI 传播护栏**：${prof.aiGuardrail}\n\n` +
+          `## 四维品牌诊断（聚焦：${diag.focus}）\n1. **心智定位与转型差距**：${diag.positioningGap}\n2. **受众痛点与储能/AI Mode 破局**：${diag.painPointOpportunity}\n3. **5 平台社媒与渠道短板**：${diag.channelDiagnosis}\n4. **舆情与竞品抢跑预警**：${diag.riskWarning}\n\n` +
+          `## 下一步行动计划\n` + (bd.actionPlans || []).map(a => `- [${a.done ? 'x' : ' '}] **${a.horizon}**（${a.audience} / ${a.platform}）：${a.action}${a.kpi ? `（指标：${a.kpi}）` : ''}`).join('\n');
+        copyText(md, '已复制爱士惟品牌诊断 Markdown 简报');
+      });
+
+      // Run AI 4-Dimensional Brand Diagnosis
+      const focusSel = document.getElementById('diagFocusSelect');
+      if (focusSel) {
+        focusSel.addEventListener('change', () => { diagFocusMode = focusSel.value; });
+      }
+      document.getElementById('runBrandDiagBtn').addEventListener('click', async () => {
+        const compSnap = state.competitors.slice(0, 10).map(cp => {
+          const logs = (cp.logs || []).slice(0, 2).map(l => `[${l.platform}]${l.title}`).join('；');
+          return `- ${cp.name}：${logs || cp.recentCampaign}`;
+        }).join('\n');
+        const sentSnap = (bd.sentimentLogs || []).slice(0, 8).map(s => `[${s.sentiment}/${s.platform}] ${s.title}`).join('\n');
+        const indSnap = (bd.industryDiscussions || []).slice(0, 8).map(d => `[${d.bizLine}] ${d.title}`).join('\n');
+        const prompt = `你是一位资深新能源与全球品牌战略顾问。请严格基于爱士惟 (AISWEI) 真实业务底账、5 平台数据、16 家竞品近期动态与受众舆情，围绕【${diagFocusMode}】输出纯 JSON（不要 markdown 代码块），包含以下字段：
+- positioningGap: 1. 心智定位与转型差距（从户用第一向智慧能源/储能/工商储PCS/地面电站跃迁的真实瓶颈，110字内）
+- painPointOpportunity: 2. 受众痛点与储能/AI Mode 破局策略（严守护栏：AI 仅落地 AI Mode，绝不夸大未落地功能，110字内）
+- channelDiagnosis: 3. 5 平台社媒与渠道短板（结合公众号${latestPlat.wechat || 38291}/视频号${latestPlat.channels || 4711}/抖音${latestPlat.douyin || 2055}/小红书与爱士惟 LinkedIn 现状给出打法优先级，110字内）
+- riskWarning: 4. 舆情与竞品抢跑预警（指出具体风险与防线，100字内）
+- actions: 数组，包含 3 条可执行行动项（分别对应 "30天快赢"、"季度重点战役"、"年度品牌资产"），每项含 horizon, audience, platform, action, kpi 字段。
+
+【爱士惟底账】
+定位：${prof.positioning}
+基本盘：${prof.coreStrength}
+核心开发重点：${prof.growthFocus}
+AI 护栏：${prof.aiGuardrail}
+本阶段课题：${prof.currentPriorities}
+
+【近期竞品动态】
+${compSnap}
+
+【近期爱士惟/Solplanet舆情】
+${sentSnap || '暂无新增负面预警'}
+
+【近期储能/工商储/地面电站/智慧能源受众讨论】
+${indSnap || '暂无新增抓取'}`;
+        const raw = await callGeminiAI(prompt);
+        if (raw) {
+          try {
+            const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
+            const parsed = JSON.parse(cleaned);
+            if (bd.latestDiagnosis && bd.latestDiagnosis.id !== 'diag_init') {
+              bd.diagnosisHistory.unshift(bd.latestDiagnosis);
+              bd.diagnosisHistory = bd.diagnosisHistory.slice(0, 12);
+            }
+            bd.latestDiagnosis = {
+              id: 'diag_' + Date.now(),
+              date: new Date().toISOString().slice(0, 10),
+              focus: diagFocusMode,
+              positioningGap: parsed.positioningGap || bd.latestDiagnosis.positioningGap,
+              painPointOpportunity: parsed.painPointOpportunity || bd.latestDiagnosis.painPointOpportunity,
+              channelDiagnosis: parsed.channelDiagnosis || bd.latestDiagnosis.channelDiagnosis,
+              riskWarning: parsed.riskWarning || bd.latestDiagnosis.riskWarning
+            };
+            if (Array.isArray(parsed.actions) && parsed.actions.length > 0) {
+              const newItems = parsed.actions.slice(0, 3).map((a, i) => ({
+                id: 'ap_' + Date.now() + '_' + i,
+                horizon: a.horizon || '30天快赢',
+                audience: a.audience || '目标受众',
+                platform: a.platform || '全平台',
+                action: a.action || '',
+                kpi: a.kpi || '',
+                done: false
+              })).filter(x => x.action);
+              if (newItems.length) bd.actionPlans = [...newItems, ...(bd.actionPlans || [])].slice(0, 15);
+            }
+            activeDiagArchiveId = null;
+            brandDiagTab = 'diagnosis';
+            saveState();
+            showToast('爱士惟四维品牌诊断与行动建议已更新', 'success');
+            renderCurrentView();
+          } catch (e) {
+            showToast('诊断返回格式解析失败，请重试', 'error');
+          }
+        }
+      });
+
+      // Sentiment tab listeners
+      if (brandDiagTab === 'sentiment') {
+        container.querySelectorAll('.sfilt-btn').forEach(b => b.addEventListener('click', () => { sentimentFilter = b.dataset.sfilt; renderCurrentView(); }));
+        container.querySelectorAll('.ibiz-btn').forEach(b => b.addEventListener('click', () => { indBizFilter = b.dataset.ibiz; renderCurrentView(); }));
+        document.getElementById('addSentLogBtn').addEventListener('click', () => {
+          const text = document.getElementById('sentTextInput').value.trim();
+          if (!text) return showToast('请先输入评论或反馈内容', 'error');
+          bd.sentimentLogs.unshift({
+            id: 'bs_' + Date.now(),
+            date: new Date().toISOString().slice(0, 10),
+            platform: document.getElementById('sentPlatInput').value,
+            sentiment: document.getElementById('sentToneInput').value,
+            title: text.slice(0, 60) + (text.length > 60 ? '...' : ''),
+            url: document.getElementById('sentUrlInput').value.trim(),
+            note: text,
+            image: ''
+          });
+          saveState();
+          showToast('已存入爱士惟舆情库', 'success');
+          renderCurrentView();
+        });
+        document.getElementById('aiSynthSentimentBtn').addEventListener('click', async () => {
+          const sTxt = (bd.sentimentLogs || []).slice(0, 10).map(s => `[${s.sentiment}/${s.platform}] ${s.title}：${s.note}`).join('\n');
+          const iTxt = (bd.industryDiscussions || []).slice(0, 10).map(d => `[${d.bizLine}] ${d.title}`).join('\n');
+          const res = await callGeminiAI(`你是爱士惟品牌策略顾问。请基于以下品牌舆情与行业讨论，提炼 220 字以内的 3 点核心洞察（① 受众对爱士惟/Solplanet 的口碑与潜在槽点；② 户用及小工商储、工商储PCS、地面电站受众最焦虑的真实痛点；③ 可立即反哺品牌传播的 1-2 个内容切口）：\n\n品牌舆情：\n${sTxt || '暂无'}\n\n行业讨论：\n${iTxt || '暂无'}`);
+          if (res) {
+            bd.sentimentSummary = res;
+            bd.sentimentUpdatedAt = new Date().toISOString().slice(0, 10);
+            saveState();
+            showToast('受众舆情与痛点摘要已更新', 'success');
+            renderCurrentView();
+          }
+        });
+        container.querySelectorAll('.del-sent-btn').forEach(b => b.addEventListener('click', () => {
+          bd.sentimentLogs = bd.sentimentLogs.filter(x => x.id !== b.dataset.delsent);
+          saveState();
+          renderCurrentView();
+        }));
+        container.querySelectorAll('.sent-to-draft-btn').forEach(b => b.addEventListener('click', () => {
+          const s = bd.sentimentLogs.find(x => x.id === b.dataset.sent2draft);
+          if (!s) return;
+          const nd = { id: 'd_' + Date.now(), title: `舆情回应/科普：${s.title.slice(0, 28)}`, platform: '公众号', status: '选题池', updatedAt: new Date().toISOString().slice(0, 10), checks: [], body: `【用户声音/舆情来源】${s.platform}（${s.sentiment}）\n【原话摘要】${s.note || s.title}\n【品牌回应切入点】结合爱士惟“智慧能源解决方案提供商”定位与真实工况/服务保障回应用户关切。\n\n${COPY_TEMPLATES['公众号']}` };
+          state.drafts.unshift(nd); activeDraftId = nd.id; saveState(); showToast('已转为文案工坊选题', 'success'); switchView('copywriting');
+        }));
+        container.querySelectorAll('.ind-to-draft-btn').forEach(b => b.addEventListener('click', () => {
+          const d = bd.industryDiscussions.find(x => x.id === b.dataset.ind2draft);
+          if (!d) return;
+          const nd = { id: 'd_' + Date.now(), title: `${d.bizLine}热点切入：${d.title.slice(0, 26)}`, platform: '公众号', status: '选题池', updatedAt: new Date().toISOString().slice(0, 10), checks: [], body: `【行业热议】${d.title}\n【对应业务线】${d.bizLine}\n【原文链接】${d.url}\n\n${COPY_TEMPLATES['公众号']}` };
+          state.drafts.unshift(nd); activeDraftId = nd.id; saveState(); showToast('已转为文案工坊选题', 'success'); switchView('copywriting');
+        }));
+      }
+
+      // Plan tab listeners
+      if (brandDiagTab === 'plan') {
+        container.querySelectorAll('.ap-check').forEach(cb => cb.addEventListener('change', () => {
+          const item = bd.actionPlans.find(x => x.id === cb.dataset.apcheck);
+          if (item) { item.done = cb.checked; saveState(); renderCurrentView(); }
+        }));
+        container.querySelectorAll('.del-ap-btn').forEach(b => b.addEventListener('click', () => {
+          bd.actionPlans = bd.actionPlans.filter(x => x.id !== b.dataset.delap);
+          saveState(); renderCurrentView();
+        }));
+        container.querySelectorAll('.ap-to-draft-btn').forEach(b => b.addEventListener('click', () => {
+          const ap = bd.actionPlans.find(x => x.id === b.dataset.ap2draft);
+          if (!ap) return;
+          const nd = { id: 'd_' + Date.now(), title: `策略落地：${ap.action.slice(0, 28)}`, platform: '公众号', status: '选题池', updatedAt: new Date().toISOString().slice(0, 10), checks: [], body: `【策略阶段】${ap.horizon}\n【目标受众】${ap.audience}\n【核心动作】${ap.action}\n【衡量指标】${ap.kpi}\n\n${COPY_TEMPLATES['公众号']}` };
+          state.drafts.unshift(nd); activeDraftId = nd.id; saveState(); showToast('已拆解为文案选题', 'success'); switchView('copywriting');
+        }));
+        document.getElementById('addApBtn').addEventListener('click', () => {
+          const act = document.getElementById('newApAction').value.trim();
+          if (!act) return showToast('请输入行动计划内容', 'error');
+          bd.actionPlans.unshift({ id: 'ap_' + Date.now(), horizon: document.getElementById('newApHorizon').value, audience: '目标受众', platform: '全平台', action: act, kpi: '', done: false });
+          saveState(); showToast('已添加行动项', 'success'); renderCurrentView();
+        });
+        container.querySelectorAll('.darch-btn').forEach(b => b.addEventListener('click', () => {
+          activeDiagArchiveId = b.dataset.darch || null;
+          brandDiagTab = 'diagnosis';
+          renderCurrentView();
+        }));
+      }
+
+      // Profile tab listeners
+      if (brandDiagTab === 'profile') {
+        document.getElementById('saveBrandProfileBtn').addEventListener('click', () => {
+          bd.profile.positioning = document.getElementById('bpPositioning').value.trim();
+          bd.profile.coreStrength = document.getElementById('bpStrength').value.trim();
+          bd.profile.growthFocus = document.getElementById('bpGrowth').value.trim();
+          bd.profile.aiGuardrail = document.getElementById('bpAiGuardrail').value.trim();
+          bd.profile.globalSynergy = document.getElementById('bpSynergy').value.trim();
+          bd.profile.currentPriorities = document.getElementById('bpPriorities').value.trim();
+          saveState();
+          showToast('爱士惟品牌转型底账已保存', 'success');
+        });
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -2264,7 +3165,7 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
           <!-- Platform Breakdown Table -->
           <div class="hairline-card overflow-hidden">
             <div class="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
-              <h3 class="text-sm font-semibold text-gray-900">五平台数据明细台账（含 Solplanet LinkedIn）</h3>
+              <h3 class="text-sm font-semibold text-gray-900">五平台数据明细台账（爱士惟公众号 / 视频号 / 抖音 / 小红书 / LinkedIn）</h3>
               <span class="text-[11px] text-gray-400">点击右上角「更新平台数据」可实时修改</span>
             </div>
             <div class="overflow-x-auto">
