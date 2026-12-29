@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-marketing-os-radar/scripts/export_daily_feed.py (v6.0 · 品牌总监精选版)
-1. 严格时间新鲜度过滤：直接剔除超过 14 天的历史旧文（彻底杜绝 2014/2021/2022 过时内容混入）；
-2. AI 严格精选 Top 5 优秀营销案例（宁缺毋滥，自动踢掉普通资讯/水文），并按「品牌 + 动作 + 类型 + Strategy Review + 批判性判断与证据局限 + 工作启发」结构化输出；
-3. 16 家光储竞品动态自动打上「动作类型」标签（新品发布 / 标杆项目 / 品牌战役 / 展会渠道 / 海外布局），全部保留可点击原文链接。
+marketing-os-radar/scripts/export_daily_feed.py (v9.0 · 品牌诊断 + 受众舆情 + 国内外双轨 + 竞品社媒全景版)
+1. 严格 14 天新鲜度过滤；
+2. 营销案例库拆分为「国内营销与平台」与「海外与全球营销」双池，强制均衡精选 3 篇国内 + 3 篇海外（共 6 篇），并自动生成「国内外双视角·认知成长洞察」；
+3. 16 家光储竞品动态按 6 大营销动作分类，优先展示社媒/战役/展会/安装商活动，并自动汇总「竞品营销打法全局雷达」；
+4. 新增「爱士惟 / Solplanet 受众舆情池」（自动标注正向口碑/中性动态/负面预警，负面置顶）与「储能/工商储PCS/地面电站/智慧能源受众热议池」，并由 AI 提炼「受众舆情与品类痛点摘要」。
 """
 
 import datetime
@@ -39,6 +40,17 @@ NOISE_WORDS = [
     "证券之星", "东方财富", "对外投资", "专利授权", "ETF", "开盘涨", "上涨", "下跌", "财报", "股价"
 ]
 
+ACTION_PRIORITY = {
+    "社媒动态": 0,
+    "品牌战役/赞助": 1,
+    "展会/线下活动": 2,
+    "渠道/安装商营销": 3,
+    "新品/GTM发布": 4,
+    "标杆/公关动态": 5,
+}
+
+SENTIMENT_PRIORITY = {"负面预警": 0, "正向口碑": 1, "中性动态": 2}
+
 
 def is_noise(title: str) -> bool:
     return any(w in title for w in NOISE_WORDS)
@@ -64,60 +76,112 @@ def is_recent(raw_date: str, max_days: int = 14) -> bool:
     return -1 <= delta <= max_days
 
 
-def classify_comp_action(title: str) -> str:
-    t = title.lower()
-    if any(k in t for k in ("新品", "发布", "推出", "launch", "unveil", "首秀", "能效", "技术")):
-        return "新品/技术"
-    if any(k in t for k in ("中标", "签约", "项目", "电站", "入围", "并网", "实践", "gw", "mw")):
-        return "标杆项目"
-    if any(k in t for k in ("展会", "论坛", "峰会", "亮相", "大会", "snec", "intersolar")):
-        return "展会/发声"
-    if any(k in t for k in ("海外", "澳洲", "欧洲", "中东", "全球", "出海", "linkedin")):
-        return "海外布局"
-    return "品牌/动态"
+def classify_comp_action(title: str, url: str = "", feed_id: str = "") -> str:
+    text = f"{title} {url} {feed_id}".lower()
+    if any(k in text for k in ("linkedin", "youtube", "instagram", "tiktok", "小红书", "抖音", "视频号", "公众号", "社媒", "social", "vlog", "短视频")):
+        return "社媒动态"
+    if any(k in text for k in ("campaign", "sponsorship", "sponsor", "ambassador", "联名", "赞助", "冠名", "品牌活动", "品牌日", "营销", "广告", "破圈", "宣传片", "tvc", "创意")):
+        return "品牌战役/赞助"
+    if any(k in text for k in ("intersolar", "snec", "re+", "all-energy", "genera", "exhibition", "expo", "展会", "论坛", "峰会", "亮相", "大会", "巡展")):
+        return "展会/线下活动"
+    if any(k in text for k in ("installer", "roadshow", "training", "webinar", "partner", "安装商", "渠道", "路演", "合作伙伴", "直播", "生态大会", "经销商")):
+        return "渠道/安装商营销"
+    if any(k in text for k in ("launch", "unveil", "debut", "新品", "发布会", "推出", "首秀", "全新一代", "发布")):
+        return "新品/GTM发布"
+    return "标杆/公关动态"
 
 
-def curate_and_analyze_cases_with_gemini(raw_cases):
+def classify_sentiment(title: str, summary: str = "") -> str:
+    t = f"{title} {summary}".lower()
+    if any(k in t for k in ("故障", "投诉", "避坑", "差评", "起火", "维权", "售后差", "噪音大", "报错", "召回", "issue", "problem", "fault", "error", "bad", "terrible", "broken", "fail", "warning", "complaint")):
+        return "负面预警"
+    if any(k in t for k in ("获奖", "第一", "认可", "推荐", "好评", "标杆", "领先", "中标", "award", "best", "top", "reliable", "recommend", "great", "excellent", "milestone")):
+        return "正向口碑"
+    return "中性动态"
+
+
+def classify_industry_biz_line(title: str, summary: str = "") -> str:
+    t = f"{title} {summary}".lower()
+    if any(k in t for k in ("地面电站", "大基地", "构网型", "集中式", "300kw", "350kw", "utility scale", "utility-scale", "grid-forming", "epc")):
+        return "地面电站"
+    if any(k in t for k in ("工商储", "工商业储能", "pcs", "变流器", "峰谷套利", "c&i", "commercial storage", "bess")):
+        return "工商储PCS"
+    if any(k in t for k in ("智慧能源", "ai mode", "ai 储能", "ai 光伏", "ai能源", "虚拟电厂", "vpp", "微电网", "hems", "smart energy", "dynamic tariff")):
+        return "智慧能源与AI"
+    if any(k in t for k in ("储能逆变器", "储能电池", "户用储能", "户储", "光储一体", "小型工商", "hybrid inverter", "home battery", "residential storage")):
+        return "户用及小工商储"
+    return "户用光伏"
+
+
+def call_gemini(prompt: str, timeout: int = 50):
     api_key = os.environ.get("AI_API_KEY", "").strip()
-    if not api_key or not raw_cases:
-        return raw_cases[:5]
+    if not api_key:
+        return None
     model = os.environ.get("AI_MODEL", "gemini-3.5-flash-lite").replace("gemini/", "").strip() or "gemini-3.5-flash-lite"
-    candidates = raw_cases[:18]
-    lines = "\n".join([f"[{i}] ({c['date']}) {c['title']} | 来源:{c.get('sourceName','')}" for i, c in enumerate(candidates)])
-    prompt = (
-        "你是一位拥有15年经验的全球品牌营销总监，正在为客户筛选【每日高水准品牌营销案例库】。\n"
-        "请从下面候选列表中**严格精选 3 到 5 个最具品牌战略价值、创意打法或视觉/体验启发的优秀案例**（坚决淘汰普通人事变动、财报新闻、水文、过时八卦）。\n"
-        "严格输出纯 JSON 数组（不要 markdown 代码块），每项包含：\n"
-        "- idx: 候选编号整数(0开始)\n"
-        "- brand: 品牌名（如 Aesop伊索 / B站 / 耐克，简短准确）\n"
-        "- action: 一句话概括品牌具体做了什么动作（15字内，如“西安/成都双城本土化空间设计”）\n"
-        "- caseType: 营销类型（从以下选1个：整合 Campaign / 全球品牌本土化 / 视觉与设计美学 / 品牌社区与文化 / Branded Entertainment / B2B 破圈打法）\n"
-        "- title: 提炼后的中文深度标题（格式：品牌：核心观点或策略命题）\n"
-        "- goal: 1. 核心动作与商业背景（说明品牌具体做了什么、想解决什么问题，60字内）\n"
-        "- distilled: 2. Strategy Review 策略机制拆解（为什么高明？拆解底层框架或机制，90字内）\n"
-        "- excerpt: 3. 视觉、表达与执行看点（50字内）\n"
-        "- logic: 4. 批判性判断与证据局限（客观指出潜在风险、适用边界与尚未核验的数据局限，80字内）\n"
-        "- template: 5. 可迁移方法与工作启发（如何赋能品牌操盘、全球品牌治理或爱士惟/Solplanet 营销，80字内）\n\n"
-        f"候选列表：\n{lines}"
-    )
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
+        return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
+    except Exception as exc:
+        print(f"[WARN] Gemini call skipped: {exc}")
+        return None
+
+
+def curate_balanced_cases_with_gemini(raw_cn_cases, raw_global_cases):
+    cn_pool = raw_cn_cases[:12]
+    gl_pool = raw_global_cases[:12]
+    candidates = cn_pool + gl_pool
+    if not candidates:
+        return []
+
+    lines = []
+    for i, c in enumerate(candidates):
+        tag = "国内营销" if i < len(cn_pool) else "海外营销"
+        lines.append(f"[{i}] ({tag} | {c['date']}) {c['title']} | 来源:{c.get('sourceName','')}")
+
+    prompt = (
+        "你是一位拥有15年经验的全球品牌营销专家，正在为一位兼顾国内市场与海外品牌的营销操盘手筛选【每日国内外双轨品牌营销案例库】。\n"
+        "请从下面候选列表中**强制均衡精选 6 个最高水准案例：3 个「国内营销」（含国内品牌战役、小红书/抖音/视频号/B站平台打法、本土破圈）+ 3 个「海外营销」（含全球品牌整合、跨文化表达、B2B/消费品标杆）**。\n"
+        "如果某一侧候选不足3个则尽数精选并补足，坚决淘汰普通人事变动、财报新闻、水文。\n"
+        "严格输出纯 JSON 数组（不要 markdown 代码块），每项包含：\n"
+        "- idx: 候选编号整数(0开始)\n"
+        "- region: 只能填 \"国内营销\" 或 \"海外营销\"\n"
+        "- brand: 品牌名（简短准确）\n"
+        "- platformFocus: 核心营销阵地（如 小红书/抖音、微信/视频号、B站/内容、线下/快闪、LinkedIn/B2B、全球整合）\n"
+        "- action: 一句话概括品牌具体做了什么动作（15字内）\n"
+        "- caseType: 营销类型（从以下选1个：整合 Campaign / 国内平台打法 / 品牌定位与心智 / 视觉与设计美学 / 事件/跨界营销 / B2B 破圈打法 / 高维认知沉淀）\n"
+        "- title: 提炼后的中文深度标题（格式：品牌：核心观点或策略命题）\n"
+        "- goal: 1. 核心动作与商业背景（60字内）\n"
+        "- distilled: 2. Strategy Review 策略机制拆解（90字内）\n"
+        "- excerpt: 3. 视觉、表达与平台执行看点（50字内）\n"
+        "- logic: 4. 批判性判断与证据局限（80字内）\n"
+        "- template: 5. 认知沉淀与工作启发（如何转化为个人品牌阅历并赋能爱士惟国内/Solplanet海外工作，85字内）\n\n"
+        "候选列表：\n" + "\n".join(lines)
+    )
+
+    text = call_gemini(prompt)
+    if not text:
+        return (cn_pool[:3] + gl_pool[:3])
+
+    try:
         text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         parsed = json.loads(text)
         curated = []
         if isinstance(parsed, list):
-            for item in parsed[:5]:
+            for item in parsed[:6]:
                 if not isinstance(item, dict):
                     continue
                 idx = item.get("idx")
                 base = candidates[idx] if isinstance(idx, int) and 0 <= idx < len(candidates) else candidates[0]
+                inferred_region = "国内营销" if (isinstance(idx, int) and idx < len(cn_pool)) else "海外营销"
+                region = item.get("region") if item.get("region") in ("国内营销", "海外营销") else inferred_region
                 curated.append({
+                    "region": region,
                     "brand": str(item.get("brand") or ""),
+                    "platformFocus": str(item.get("platformFocus") or base.get("platform", "全平台")),
                     "action": str(item.get("action") or ""),
                     "caseType": str(item.get("caseType") or "整合 Campaign"),
                     "category": str(item.get("caseType") or "整合 Campaign"),
@@ -133,11 +197,138 @@ def curate_and_analyze_cases_with_gemini(raw_cases):
                     "template": str(item.get("template") or "")
                 })
         if curated:
-            print(f"[OK] AI curated & deeply analyzed {len(curated)} top brand cases.")
             return curated
     except Exception as exc:
-        print(f"[WARN] AI curation skipped: {exc}")
-    return raw_cases[:5]
+        print(f"[WARN] AI balanced curation parse failed: {exc}")
+    return (cn_pool[:3] + gl_pool[:3])
+
+
+def synthesize_brand_growth_insight_with_gemini(curated_cases):
+    if not curated_cases:
+        return ""
+    lines = [f"- [{c.get('region','国内营销')} | {c.get('platformFocus','')}] {c.get('title','')}：{c.get('distilled','')}" for c in curated_cases[:6]]
+    prompt = (
+        "你是一位资深全球品牌营销导师。请基于以下本期精选的【国内营销与平台案例】与【海外品牌案例】，"
+        "输出一份 260 字以内的「国内外双视角·认知成长复盘」（不要 markdown 标题符号，分3点）：\n"
+        "1. 国内外营销打法对照；\n"
+        "2. 值得沉淀进个人长期阅历的 1 个底层营销思维模型；\n"
+        "3. 对爱士惟国内（公众号/视频号/抖音/小红书）与海外（Solplanet）实战工作的 2 条具体启发。\n\n"
+        + "\n".join(lines)
+    )
+    return call_gemini(prompt) or ""
+
+
+def synthesize_competitor_playbooks_with_gemini(competitor_logs):
+    lines = []
+    for brand, logs in competitor_logs.items():
+        if not logs:
+            continue
+        items = "；".join([f"[{l['platform']}] {l['title']}" for l in logs[:3]])
+        lines.append(f"- {brand}：{items}")
+    if not lines:
+        return ""
+    prompt = (
+        "你是光储新能源行业品牌营销顾问。请基于近 14 天抓到的 16 家竞品动态，剔除普通公关通稿，聚焦「社媒动态、品牌战役/赞助、展会活动、安装商/渠道打法、新品 GTM」，"
+        "输出 3 点精炼的中文全局简报（总计 240 字以内，不要 markdown 标题符号）：\n"
+        "1. 近期最值得关注的竞品社媒与营销活动；\n"
+        "2. 行业营销打法共性趋势；\n"
+        "3. 给爱士惟 (AISWEI) / Solplanet 的 1-2 条差异化动作建议。\n\n"
+        + "\n".join(lines[:14])
+    )
+    return call_gemini(prompt) or ""
+
+
+def synthesize_sentiment_and_painpoints_with_gemini(brand_sentiment, industry_discussions):
+    if not brand_sentiment and not industry_discussions:
+        return ""
+    s_lines = [f"- [{s['sentiment']}/{s['platform']}] {s['title']}" for s in brand_sentiment[:8]]
+    i_lines = [f"- [{d['bizLine']}] {d['title']}" for d in industry_discussions[:10]]
+    prompt = (
+        "你是爱士惟 (AISWEI) 品牌策略顾问。爱士惟最新定位为「智慧能源解决方案提供商」，户用光伏市占基本第一，接下来三大核心开发重点为「户用及小型工商储能系统、中大型工商储PCS、地面电站」，AI 为战略方向但目前仅落地 AI Mode。\n"
+        "请基于以下近 14 天的品牌公开舆情与行业受众热议，输出 230 字以内的 3 点反哺洞察（不要 markdown 标题符号）：\n"
+        "1. 爱士惟 / Solplanet 近期公开口碑与需警惕的舆情信号；\n"
+        "2. 受众对储能系统、工商储PCS、地面电站与智慧能源最焦虑的真实痛点；\n"
+        "3. 反哺品牌方向与近期内容选题的 2 条务实建议（严禁夸大未落地的 AI 功能）。\n\n"
+        "品牌舆情：\n" + ("\n".join(s_lines) or "暂无") + "\n\n行业与受众讨论：\n" + ("\n".join(i_lines) or "暂无")
+    )
+    return call_gemini(prompt) or ""
+
+
+
+PLATFORM_MAP = {
+    "douyin": "抖音",
+    "weibo": "微博/知乎",
+    "zhihu": "微博/知乎",
+    "tieba": "微博/知乎",
+    "bilibili-hot-search": "视频号",
+    "toutiao": "公众号",
+    "baidu": "公众号",
+    "thepaper": "公众号",
+    "wallstreetcn-hot": "公众号",
+    "cls-hot": "公众号",
+    "ifeng": "公众号",
+}
+
+def load_social_hotspots_from_news_db(today_str: str, limit: int = 12):
+    """Read real multi-platform hot topics from TrendRadar's output/news/*.db (Douyin/Weibo/Zhihu/Bilibili/Toutiao/etc.)."""
+    news_dbs = sorted(glob.glob(os.path.join("output", "news", "*.db")))
+    if not news_dbs:
+        return []
+    results = []
+    seen = set()
+    try:
+        conn = sqlite3.connect(news_dbs[-1])
+        cur = conn.cursor()
+        tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+        for t in tables:
+            cols = [c[1] for c in cur.execute(f"PRAGMA table_info({t})").fetchall()]
+            if "title" not in cols:
+                continue
+            rows = cur.execute(f"SELECT * FROM {t} ORDER BY rowid DESC LIMIT 200").fetchall()
+            # Pick balanced top items across platforms (up to 3 per platform)
+            per_plat = {}
+            for row in rows:
+                rec = dict(zip(cols, row))
+                title = (rec.get("title") or "").strip()
+                if not title or title in seen or is_noise(title):
+                    continue
+                pid = str(rec.get("platform_id") or rec.get("source_id") or rec.get("platform") or "").lower()
+                display_plat = PLATFORM_MAP.get(pid, "全网热榜")
+                if display_plat == "全网热榜":
+                    if "douyin" in pid:
+                        display_plat = "抖音"
+                    elif any(k in pid for k in ("weibo", "zhihu", "tieba")):
+                        display_plat = "微博/知乎"
+                    elif "bilibili" in pid:
+                        display_plat = "视频号"
+                    else:
+                        display_plat = "公众号"
+                if per_plat.get(display_plat, 0) >= 3:
+                    continue
+                url = (rec.get("url") or rec.get("mobile_url") or rec.get("link") or "").strip()
+                rank = rec.get("rank") or rec.get("ranks") or ""
+                heat = f"热榜 #{rank}" if rank else (pid or "全网热榜")
+                raw_date = str(rec.get("crawled_at") or rec.get("created_at") or rec.get("first_time") or today_str)
+                pub_date = (parse_date_safe(raw_date) or datetime.date.today()).isoformat()
+                results.append({
+                    "title": title,
+                    "url": url,
+                    "platform": display_plat,
+                    "category": "全平台热榜",
+                    "heat": str(heat),
+                    "angle": f"来自 TrendRadar {pid or '全平台热榜'} 实时抓取，可结合品牌视角借势",
+                    "date": pub_date
+                })
+                seen.add(title)
+                per_plat[display_plat] = per_plat.get(display_plat, 0) + 1
+                if len(results) >= limit:
+                    break
+            if len(results) >= limit:
+                break
+        conn.close()
+    except Exception as exc:
+        print(f"[WARN] Failed reading output/news/*.db: {exc}")
+    return results
 
 
 def main():
@@ -152,15 +343,22 @@ def main():
     cur = conn.cursor()
 
     hotspots = []
-    raw_brand_cases = []
+    raw_cn_cases = []
+    raw_global_cases = []
+    seen_case_titles = set()
     competitor_logs = {k: [] for k in BRAND_KEYWORDS}
+    seen_brand_titles = {k: set() for k in BRAND_KEYWORDS}
+    brand_sentiment = []
+    seen_sent_titles = set()
+    industry_discussions = []
+    seen_ind_titles = set()
 
     tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
     for t in tables:
         cols = [c[1] for c in cur.execute(f"PRAGMA table_info({t})").fetchall()]
         if "title" not in cols:
             continue
-        rows = cur.execute(f"SELECT * FROM {t} ORDER BY rowid DESC LIMIT 300").fetchall()
+        rows = cur.execute(f"SELECT * FROM {t} ORDER BY rowid DESC LIMIT 800").fetchall()
         for row in rows:
             rec = dict(zip(cols, row))
             title = (rec.get("title") or "").strip()
@@ -172,72 +370,131 @@ def main():
 
             if not title or is_noise(title):
                 continue
-            # STRICT 14-day freshness gate (eliminates 2014/2021/2022 stale Google News hits!)
             if not is_recent(raw_date, max_days=14):
                 continue
 
-            is_case_feed = "brand-cases" in feed_id or any(
-                d in url.lower() for d in ("socialbeta", "digitaling", "adquan", "brandstar", "thedrum", "adweek", "marketingdive", "campaignlive")
+            # 1. Domestic & Global Marketing Cases
+            is_cn_case = any(k in feed_id for k in ("brand-cases-cn", "brand-platforms-cn")) or any(
+                d in url.lower() for d in ("socialbeta", "digitaling", "adquan", "brandstar", "meihua", "topys", "socialone")
             )
-            if is_case_feed:
-                is_global = "global" in feed_id or any(d in url.lower() for d in ("thedrum", "adweek", "marketingdive", "campaignlive"))
-                raw_brand_cases.append({
+            is_global_case = "brand-cases-global" in feed_id or any(
+                d in url.lower() for d in ("thedrum", "adweek", "marketingdive", "campaignlive")
+            )
+            if is_cn_case or is_global_case:
+                if title not in seen_case_titles:
+                    seen_case_titles.add(title)
+                    item = {
+                        "title": title,
+                        "url": url,
+                        "summary": summary[:160] if summary else "",
+                        "region": "海外营销" if (is_global_case and not is_cn_case) else "国内营销",
+                        "platform": "海外媒体" if (is_global_case and not is_cn_case) else "国内营销与平台",
+                        "sourceName": "The Drum / Adweek / Campaign" if (is_global_case and not is_cn_case) else "品牌星球 / SocialBeta / 数英 / 广告门 / 平台营销",
+                        "date": pub_date
+                    }
+                    if is_global_case and not is_cn_case:
+                        raw_global_cases.append(item)
+                    else:
+                        raw_cn_cases.append(item)
+                continue
+
+            # 2. AISWEI / Solplanet Brand Sentiment & Public Mentions
+            t_low = title.lower()
+            is_own_brand = any(k in (t_low + " " + feed_id) for k in ("爱士惟", "aiswei", "solplanet", "aiswei-sentiment", "solplanet-sentiment"))
+            if is_own_brand and title not in seen_sent_titles:
+                seen_sent_titles.add(title)
+                plat_label = "Reddit/海外社区" if "reddit" in url.lower() else ("ProductReview" if "productreview" in url.lower() else ("LinkedIn" if "linkedin" in (t_low + url.lower() + feed_id) else ("知乎/中文社区" if "zhihu" in url.lower() else "公开舆情")))
+                brand_sentiment.append({
                     "title": title,
                     "url": url,
-                    "summary": summary[:160] if summary else "",
-                    "platform": "海外媒体" if is_global else "国内营销媒体",
-                    "sourceName": "The Drum / Adweek / Campaign" if is_global else "品牌星球 / SocialBeta / 数英 / 广告门",
-                    "date": pub_date
+                    "platform": plat_label,
+                    "sentiment": classify_sentiment(title, summary),
+                    "date": pub_date,
+                    "note": summary[:140] if summary else "点击原文查看完整受众讨论或报道。"
+                })
+
+            # 3. Industry & Audience Pain-Point Discussions (Storage / C&I PCS / Utility-Scale / Smart Energy)
+            is_ind_feed = any(k in feed_id for k in ("pv-storage-audience", "pv-utility-smart"))
+            if is_ind_feed and title not in seen_ind_titles:
+                seen_ind_titles.add(title)
+                plat_label = "Reddit/海外社区" if "reddit" in url.lower() else ("知乎/中文讨论" if "zhihu" in url.lower() else "行业与受众热议")
+                industry_discussions.append({
+                    "title": title,
+                    "url": url,
+                    "bizLine": classify_industry_biz_line(title, summary),
+                    "platform": plat_label,
+                    "date": pub_date,
+                    "note": summary[:140] if summary else ""
                 })
                 continue
 
-            if "solplanet" in (title + feed_id).lower() or "aiswei" in title.lower() or "爱士惟" in title:
+            action_tag = classify_comp_action(title, url, feed_id)
+
+            if is_own_brand:
                 hotspots.append({
                     "title": title,
                     "url": url,
-                    "platform": "LinkedIn" if "linkedin" in (title + url + feed_id).lower() else "公众号",
-                    "heat": "自有/海外监测",
-                    "angle": summary[:100] if summary else "Solplanet / 爱士惟最新公开动态，点击标题直达原文",
+                    "platform": "LinkedIn" if "linkedin" in (t_low + url.lower() + feed_id) else "公众号",
+                    "heat": "自有/舆情监测",
+                    "angle": summary[:100] if summary else "爱士惟 / Solplanet 最新公开动态，点击直达原文",
                     "date": pub_date
                 })
             elif len(hotspots) < 12:
                 hotspots.append({
                     "title": title,
                     "url": url,
-                    "platform": "公众号",
-                    "heat": classify_comp_action(title),
-                    "angle": summary[:100] if summary else "近14天光储行业动态，点击标题查看原文",
+                    "platform": action_tag,
+                    "heat": action_tag,
+                    "angle": summary[:100] if summary else "近14天光储营销与行业动态，点击查看原文",
                     "date": pub_date
                 })
 
-            t_low = title.lower()
             for brand, kws in BRAND_KEYWORDS.items():
                 if any(kw in t_low for kw in kws):
-                    if len(competitor_logs[brand]) < 6:
+                    if title not in seen_brand_titles[brand]:
+                        seen_brand_titles[brand].add(title)
                         competitor_logs[brand].append({
                             "title": title,
                             "url": url,
-                            "platform": classify_comp_action(title),
+                            "platform": action_tag,
                             "date": pub_date,
                             "note": summary[:140] if summary else "点击链接查看原文详情。"
                         })
 
     conn.close()
 
-    curated_cases = curate_and_analyze_cases_with_gemini(raw_brand_cases)
+    for brand in list(competitor_logs.keys()):
+        logs = competitor_logs[brand]
+        logs.sort(key=lambda x: (ACTION_PRIORITY.get(x["platform"], 9), -(parse_date_safe(x["date"]) or datetime.date.today()).toordinal()))
+        competitor_logs[brand] = logs[:8]
+
+    brand_sentiment.sort(key=lambda x: (SENTIMENT_PRIORITY.get(x["sentiment"], 9), -(parse_date_safe(x["date"]) or datetime.date.today()).toordinal()))
     competitor_logs = {k: v for k, v in competitor_logs.items() if v}
+
+    curated_cases = curate_balanced_cases_with_gemini(raw_cn_cases, raw_global_cases)
+    growth_insight = synthesize_brand_growth_insight_with_gemini(curated_cases)
+    playbook_summary = synthesize_competitor_playbooks_with_gemini(competitor_logs)
+    sentiment_summary = synthesize_sentiment_and_painpoints_with_gemini(brand_sentiment, industry_discussions)
+
+    social_hotspots = load_social_hotspots_from_news_db(today, limit=12)
+    merged_hotspots = (social_hotspots + hotspots)[:22]
 
     payload = {
         "updatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "hotspots": hotspots[:15],
+        "hotspots": merged_hotspots,
         "brandCases": curated_cases,
-        "competitorLogs": competitor_logs
+        "brandGrowthInsight": growth_insight,
+        "competitorLogs": competitor_logs,
+        "competitorPlaybookSummary": playbook_summary,
+        "brandSentiment": brand_sentiment[:20],
+        "industryDiscussions": industry_discussions[:24],
+        "sentimentSummary": sentiment_summary
     }
 
     with open("daily_feed.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    print(f"[OK] v6 daily_feed.json: {len(payload['hotspots'])} hotspots, {len(payload['brandCases'])} curated cases, {len(competitor_logs)} brands.")
+    print(f"[OK] v9 daily_feed.json: {len(payload['hotspots'])} hotspots, {len(payload['brandCases'])} cases, {len(competitor_logs)} brands, {len(payload['brandSentiment'])} sentiment, {len(payload['industryDiscussions'])} industry discussions.")
 
 
 if __name__ == "__main__":
