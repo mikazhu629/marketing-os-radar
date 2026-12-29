@@ -41,7 +41,10 @@ NOISE_WORDS = [
     "suministros del sol", "enf solar", "github", "issue #", "evcc-io", "pull request",
     "daddy's tips", "ebay", "amazon", "aliexpress", "datasheet", "price list", "manual pdf",
     "buy ", "buy online", "online store", "for sale", "prices in ", "power & sun", "3buy",
-    "bunnings", "u-home.vn", "wholesale", "distributor", "sizing your inverters", "error codes"
+    "bunnings", "u-home.vn", "wholesale", "distributor", "sizing your inverters", "error codes",
+    "startup jobs", "dailyremote", "jobgether", "glassdoor", "indeed", "hiring", "vacancy",
+    "manager at ", "engineer at ", "director at ", "specialist at ", "archived products",
+    "technical data:", "add to cart", "€", "£", "s.r.o.", "eco-asset", "silizium.com", "indexbox", "导电涂层箔", "正极材料", "碳酸锂", "电池材料链", "市场展望", "market size", "cagr", "forecast 203"
 ]
 
 ACTION_PRIORITY = {
@@ -336,6 +339,66 @@ def load_social_hotspots_from_news_db(today_str: str, limit: int = 12):
     return results
 
 
+
+def ai_gatekeep_intel_items(items, item_type: str = "industry"):
+    """Use free Gemini as a strict editorial gatekeeper: drop ALL job posts, e-commerce product pages, price lists, and spec sheets; keep only real news/marketing/user discussions with a crisp Chinese insight."""
+    if not items:
+        return []
+    candidates = items[:20]
+    lines = "\n".join([f"[{i}] ({x.get('date','')}) {x.get('title','')}" for i, x in enumerate(candidates)])
+    if item_type == "sentiment":
+        role_desc = "爱士惟 (AISWEI) / Solplanet 外部受众舆情与第三方口碑（只保留第三方媒体评价、安装商/用户真实评测、Reddit/知乎/论坛讨论或负面吐槽）"
+        extra_sent_rule = "5. 任何品牌官方主页链接（如 Solplanet - LinkedIn）、官方App使用教程/安装视频（Tutorial / How to install）或纯品牌日常通稿（这些不是外部受众舆情）；\n"
+    elif item_type == "audience":
+        role_desc = "储能系统/工商储PCS/地面电站/智慧能源受众痛点与行业热议（只保留用户/安装商/EPC真实选型讨论、回本/安全/并网痛点、政策变化与终端趋势）"
+        extra_sent_rule = "5. 任何上游原材料/矿产/化工新闻（如正极材料、锂矿、导电箔、电池材料链）或付费市场研究报告广告（如 IndexBox、Market Forecast 2035）；\n"
+    else:
+        role_desc = "光储行业与竞品营销情报（必须是有价值的品牌动作、展会、新品发布、行业趋势或深度报道）"
+        extra_sent_rule = ""
+    prompt = (
+        f"你是严格的品牌情报主编，正在审核【{role_desc}】列表。\n"
+        "请**坚决剔除**以下所有非舆情/垃圾条目：\n"
+        "1. 任何英文/中文招聘信息（如 Sales Manager / Service Engineer / Jobs / Careers）；\n"
+        "2. 任何电商产品售卖页、报价页、库存页（含型号+价格/kWh/买/Archived products）；\n"
+        "3. 任何纯产品参数表、说明书、故障代码手册（Technical data / Datasheet / Error codes）；\n"
+        "4. 与目标品牌或光储营销毫无关系的杂讯；\n"
+        f"{extra_sent_rule}"
+        "只保留真正有阅读价值的高质量条目（宁缺毋滥，如果全都是垃圾就输出空数组 []）。\n"
+        "严格输出纯 JSON 数组（不要 markdown 代码块），每项包含：\n"
+        "- idx: 保留条目的原编号整数\n"
+        "- angle: 一句25字以内的中文关注点/切入建议（不要照抄原英文标题）\n"
+        + ("- sentiment: 只能填 \"正向口碑\"、\"中性动态\" 或 \"负面预警\"\n" if item_type == "sentiment" else "")
+        + f"\n候选列表：\n{lines}"
+    )
+    text = call_gemini(prompt)
+    if not text:
+        return candidates
+    try:
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        parsed = json.loads(text)
+        if isinstance(parsed, list):
+            kept = []
+            for entry in parsed:
+                if not isinstance(entry, dict):
+                    continue
+                idx = entry.get("idx")
+                if isinstance(idx, int) and 0 <= idx < len(candidates):
+                    obj = dict(candidates[idx])
+                    if entry.get("angle"):
+                        if item_type in ("sentiment", "audience"):
+                            obj["note"] = str(entry["angle"])
+                        else:
+                            obj["angle"] = str(entry["angle"])
+                    if item_type == "sentiment" and entry.get("sentiment") in ("正向口碑", "中性动态", "负面预警"):
+                        obj["sentiment"] = entry["sentiment"]
+                    kept.append(obj)
+            print(f"[OK] AI gatekeeper ({item_type}): kept {len(kept)}/{len(candidates)} high-signal items.")
+            return kept
+    except Exception as exc:
+        print(f"[WARN] AI gatekeeper ({item_type}) skipped: {exc}")
+    return candidates
+
+
 def main():
     today = datetime.date.today().isoformat()
     rss_dbs = sorted(glob.glob(os.path.join("output", "rss", "*.db")))
@@ -482,8 +545,11 @@ def main():
     playbook_summary = synthesize_competitor_playbooks_with_gemini(competitor_logs)
     sentiment_summary = synthesize_sentiment_and_painpoints_with_gemini(brand_sentiment, industry_discussions)
 
+    clean_rss_hotspots = ai_gatekeep_intel_items(hotspots, item_type="industry")
+    brand_sentiment = ai_gatekeep_intel_items(brand_sentiment, item_type="sentiment")
+    industry_discussions = ai_gatekeep_intel_items(industry_discussions, item_type="audience")
     social_hotspots = load_social_hotspots_from_news_db(today, limit=12)
-    merged_hotspots = (social_hotspots + hotspots)[:22]
+    merged_hotspots = (social_hotspots + clean_rss_hotspots)[:22]
 
     payload = {
         "updatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
