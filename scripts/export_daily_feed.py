@@ -39,7 +39,9 @@ NOISE_WORDS = [
     "富途牛牛", "融资", "增持", "减持", "主力资金", "控股股东", "实控人",
     "证券之星", "东方财富", "对外投资", "专利授权", "ETF", "开盘涨", "上涨", "下跌", "财报", "股价",
     "suministros del sol", "enf solar", "github", "issue #", "evcc-io", "pull request",
-    "daddy's tips", "ebay", "amazon", "aliexpress", "datasheet", "price list", "manual pdf"
+    "daddy's tips", "ebay", "amazon", "aliexpress", "datasheet", "price list", "manual pdf",
+    "buy ", "buy online", "online store", "for sale", "prices in ", "power & sun", "3buy",
+    "bunnings", "u-home.vn", "wholesale", "distributor", "sizing your inverters", "error codes"
 ]
 
 ACTION_PRIORITY = {
@@ -442,7 +444,7 @@ def main():
                     "angle": summary[:100] if summary else "爱士惟 / Solplanet 最新公开动态，点击直达原文",
                     "date": pub_date
                 })
-            elif len(hotspots) < 10 and any(k in t_low for k in ("光伏", "储能", "逆变器", "智慧能源", "思格", "固德威", "阳光电源", "华为", "麦田", "锦浪", "首航", "德业", "隆基", "禾迈", "艾罗", "爱旭", "海辰", "晶科", "sigenergy", "goodwe", "sungrow", "fusionsolar", "solis", "sofar", "deye", "solar", "inverter", "bess")):
+            elif len(hotspots) < 10 and any(k in t_low for k in ("爱士惟", "aiswei", "solplanet", "思格", "固德威", "阳光电源", "华为智能光伏", "华为数字能源", "麦田能源", "锦浪", "首航", "德业", "隆基", "禾迈", "艾罗", "安泰新能源", "爱旭", "海辰储能", "华昱欣", "晶科", "sigenergy", "goodwe", "sungrow", "fusionsolar", "fox ess", "solis", "sofar", "deye", "longi", "hoymiles", "solax", "aiko", "hithium", "jinko")):
                 hotspots.append({
                     "title": title,
                     "url": url,
