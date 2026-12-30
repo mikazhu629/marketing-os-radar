@@ -163,7 +163,9 @@ rss:
     - id: "pv-storage-audience-global"
       name: "海外储能/工商储/地面电站与智慧能源热议"
       url: "https://news.google.com/rss/search?q=%28%22hybrid+inverter%22+OR+%22home+battery%22+OR+%22C%26I+energy+storage%22+OR+%22BESS+PCS%22+OR+%22utility+scale+solar%22+OR+%22smart+energy+management%22+OR+%22virtual+power+plant%22%29+%28review+OR+payback+OR+reliability+OR+EPC+OR+%22grid-forming%22+OR+site%3Areddit.com%29+when%3A14d&hl=en-US&gl=US&ceid=US:en"
-
+    - id: "pv-storage-audience-xhs"
+      name: "小红书/知乎光储讨论与采购线索(公开索引)"
+      url: "https://news.google.com/rss/search?q=%28site%3Axiaohongshu.com+OR+site%3Azhihu.com%29+%28%E5%82%A8%E8%83%BD%E6%9F%9C+%E6%B1%82%E8%B4%AD+OR+%E5%82%A8%E8%83%BD+%E7%8E%B0%E8%B4%A7+OR+%E5%B7%A5%E5%95%86%E5%82%A8+%E8%AF%A2%E4%BB%B7+OR+%E6%88%B7%E7%94%A8%E5%82%A8%E8%83%BD+%E9%81%BF%E5%9D%91+OR+%E7%88%B1%E5%A3%AB%E6%83%9F+%E9%80%86%E5%8F%98%E5%99%A8%29+when%3A14d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 
 
 
