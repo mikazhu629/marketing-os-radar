@@ -138,6 +138,47 @@ def call_gemini(prompt: str, timeout: int = 50):
         return None
 
 
+
+def extract_real_url_and_visuals(url: str):
+    """For the 6 curated cases, follow redirects to get real publisher URL, og:image (key visual), and video URL."""
+    res = {"realUrl": "", "coverImage": "", "videoUrl": ""}
+    if not url or not url.startswith("http"):
+        return res
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    }
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            final_url = resp.geturl() or url
+            if "news.google.com" not in final_url and "consent.google.com" not in final_url:
+                res["realUrl"] = final_url
+                raw_html = resp.read(220000).decode("utf-8", errors="ignore")
+                # Extract og:image or twitter:image
+                for pat in (
+                    r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\'](https?://[^"\']+)["\']',
+                    r'<meta[^>]+content=["\'](https?://[^"\']+)["\'][^>]+property=["\']og:image["\']',
+                    r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\'](https?://[^"\']+)["\']',
+                ):
+                    m = re.search(pat, raw_html, re.IGNORECASE)
+                    if m and not any(bad in m.group(1).lower() for bad in ("googleusercontent.com/s2", "favicon", "logo_google")):
+                        res["coverImage"] = m.group(1).strip()
+                        break
+                # Extract video link (og:video or embedded YouTube/Bilibili)
+                for vpat in (
+                    r'<meta[^>]+property=["\']og:video(?::url)?["\'][^>]+content=["\'](https?://[^"\']+)["\']',
+                    r'(https?://(?:www\.)?(?:youtube\.com/watch\?v=[\w-]+|youtu\.be/[\w-]+|bilibili\.com/video/BV[\w]+))',
+                ):
+                    vm = re.search(vpat, raw_html, re.IGNORECASE)
+                    if vm:
+                        res["videoUrl"] = vm.group(1).strip()
+                        break
+    except Exception:
+        pass
+    return res
+
+
 def curate_balanced_cases_with_gemini(raw_cn_cases, raw_global_cases):
     cn_pool = raw_cn_cases[:12]
     gl_pool = raw_global_cases[:12]
@@ -186,6 +227,7 @@ def curate_balanced_cases_with_gemini(raw_cn_cases, raw_global_cases):
                 base = candidates[idx] if isinstance(idx, int) and 0 <= idx < len(candidates) else candidates[0]
                 inferred_region = "国内营销" if (isinstance(idx, int) and idx < len(cn_pool)) else "海外营销"
                 region = item.get("region") if item.get("region") in ("国内营销", "海外营销") else inferred_region
+                vis = extract_real_url_and_visuals(base.get("url", ""))
                 curated.append({
                     "region": region,
                     "brand": str(item.get("brand") or ""),
@@ -194,7 +236,10 @@ def curate_balanced_cases_with_gemini(raw_cn_cases, raw_global_cases):
                     "caseType": str(item.get("caseType") or "整合 Campaign"),
                     "category": str(item.get("caseType") or "整合 Campaign"),
                     "title": str(item.get("title") or base["title"]),
-                    "url": base.get("url", ""),
+                    "rawTitle": base.get("title", ""),
+                    "url": vis["realUrl"] or base.get("url", ""),
+                    "coverImage": vis["coverImage"],
+                    "videoUrl": vis["videoUrl"],
                     "sourceName": base.get("sourceName", "精选营销案例"),
                     "platform": base.get("platform", "全平台"),
                     "date": base.get("date", datetime.date.today().isoformat()),
