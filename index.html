@@ -172,7 +172,7 @@
         <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
           <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
           <div class="min-w-0">
-            <div class="text-xs font-medium text-emerald-900">本地独立运行 · v13.0</div>
+            <div class="text-xs font-medium text-emerald-900">本地独立运行 · v15.0</div>
             <div class="text-[10px] text-emerald-700 truncate">数据存本机 · 支持 JSON 备份</div>
           </div>
         </div>
@@ -982,6 +982,9 @@
                 region: bc.region || ((bc.platform || '').includes('海外') ? '海外营销' : '国内营销'),
                 platformFocus: bc.platformFocus || bc.platform || '全平台',
                 sourceName: bc.sourceName || '精选营销案例',
+                rawTitle: bc.rawTitle || '',
+                coverImage: bc.coverImage || '',
+                videoUrl: bc.videoUrl || '',
                 title: bc.title,
                 category: bc.category || '整合 Campaign',
                 platform: bc.platform || '全平台',
@@ -1948,6 +1951,36 @@ ${active.body}`;
       return '国内营销';
     }
 
+    function getCaseMediaLinks(c) {
+      const reg = inferCaseRegion(c);
+      const kw = [c.brand, c.action].filter(Boolean).join(' ') || c.rawTitle || c.title || '';
+      const exactTitle = c.rawTitle || kw;
+      const rawUrl = (c.source || '').trim();
+      const isDeadGNews = /news\.google\.com\/rss\/articles/i.test(rawUrl);
+      const isDirectUrl = /^https?:\/\//i.test(rawUrl) && !isDeadGNews;
+      const articleUrl = isDirectUrl
+        ? rawUrl
+        : (reg === '国内营销'
+            ? `https://www.baidu.com/s?wd=${encodeURIComponent(exactTitle)}`
+            : `https://www.google.com/search?q=${encodeURIComponent(exactTitle)}`);
+      return {
+        isDirectUrl,
+        articleUrl,
+        visualUrl: reg === '国内营销'
+          ? `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(kw)}&source=web_search_result_notes`
+          : `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(kw + ' campaign ad visual')}`,
+        visualLabel: reg === '国内营销' ? '小红书看主视觉/海报 ↗' : '看主视觉海报图 ↗',
+        videoUrl: c.videoUrl || (reg === '国内营销'
+          ? `https://search.bilibili.com/all?keyword=${encodeURIComponent(kw)}`
+          : `https://www.youtube.com/results?search_query=${encodeURIComponent(kw + ' commercial campaign')}`),
+        videoLabel: c.videoUrl ? '看原文案例视频 ↗' : (reg === '国内营销' ? 'B站看案例视频/TVC ↗' : 'YouTube 看广告片 ↗'),
+        searchUrl: reg === '国内营销'
+          ? `https://weixin.sogou.com/weixin?type=2&query=${encodeURIComponent(kw)}`
+          : `https://www.google.com/search?q=${encodeURIComponent(exactTitle)}`,
+        searchLabel: reg === '国内营销' ? '搜公众号深度解析 ↗' : '搜完整外媒报道 ↗'
+      };
+    }
+
     function renderCases(container) {
       const q = globalQuery.trim().toLowerCase();
       const regions = ['全部', '国内营销', '海外营销'];
@@ -2056,7 +2089,7 @@ ${active.body}`;
                       </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100">
-                      ${/^https?:\/\//i.test((active.source || '').trim()) ? `<a href="${esc(active.source.trim())}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-sky-600 text-white rounded-lg hover:bg-sky-700">打开原文 <i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
+                      ${(() => { const ml = getCaseMediaLinks(active); return `<a href="${ml.articleUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-sky-600 text-white rounded-lg hover:bg-sky-700">${ml.isDirectUrl ? '打开原文' : '搜原报道'} <i data-lucide="external-link" class="w-3 h-3"></i></a>`; })()}
                       <button type="button" id="aiEnrichCaseBtn" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">✨ AI 深度拆解</button>
                       <button type="button" id="editCaseBtn" class="px-2.5 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50">编辑</button>
                       <label class="px-2.5 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 cursor-pointer">
@@ -2069,6 +2102,25 @@ ${active.body}`;
                       </button>
                     </div>
                   </div>
+
+                  ${(() => {
+                    const ml = getCaseMediaLinks(active);
+                    return `
+                      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                        ${active.coverImage ? `
+                          <div class="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                            <img src="${esc(active.coverImage)}" alt="案例主视觉" onerror="this.parentElement.style.display='none'" class="case-lightbox-img w-full max-h-60 object-cover cursor-zoom-in hover:opacity-95" />
+                          </div>
+                        ` : ''}
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="text-[11px] font-semibold text-slate-600 mr-1">直观素材直达：</span>
+                          <a href="${ml.visualUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">${ml.visualLabel}</a>
+                          <a href="${ml.videoUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">${ml.videoLabel}</a>
+                          <a href="${ml.searchUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">${ml.searchLabel}</a>
+                        </div>
+                      </div>
+                    `;
+                  })()}
 
                   ${(active.images && active.images.length > 0) ? `
                     <div class="space-y-1.5">
@@ -2576,6 +2628,7 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
     }
 
     function getSentimentBadgeClass(s) {
+      if (s === '商机/采购需求') return 'bg-amber-50 text-amber-800 border-amber-300';
       if (s === '负面预警') return 'bg-rose-50 text-rose-700 border-rose-200';
       if (s === '正向口碑') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       return 'bg-slate-100 text-slate-700 border-slate-200';
@@ -2742,42 +2795,57 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
                 <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(bd.sentimentSummary || '云端配置新增舆情与品类 RSS 后，每日自动汇总受众对爱士惟/Solplanet 的评价及对储能系统、工商储 PCS、地面电站、智慧能源的真实痛点；也可随手在下方录入小红书/抖音/安装商群评论后点右侧按钮提炼。')}</div>
               </div>
 
-              <!-- 1-Click Social & Community Inspection Links -->
+              <!-- 1-Click Social & Community Inspection Links (iOS & Desktop Safe) -->
               <div class="hairline-card p-4 space-y-2">
-                <div class="text-xs font-semibold text-gray-800">🔍 一键直达各平台巡检真实评论与受众讨论（补齐登录墙）</div>
+                <div class="text-xs font-semibold text-gray-800">🔍 一键巡检各平台受众讨论与采购线索（免登录网页直达）</div>
                 <div class="flex flex-wrap gap-1.5">
-                  <a href="https://www.xiaohongshu.com/search_result?keyword=%E7%88%B1%E5%A3%AB%E6%83%9F&source=web_search_result_notes" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">小红书：爱士惟 ↗</a>
-                  <a href="https://www.xiaohongshu.com/search_result?keyword=%E6%88%B7%E7%94%A8%E5%82%A8%E8%83%BD%E9%81%BF%E5%9D%91&source=web_search_result_notes" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">小红书：户储/逆变器避坑 ↗</a>
-                  <a href="https://www.douyin.com/search/%E7%88%B1%E5%A3%AB%E6%83%9F%20%E9%80%86%E5%8F%98%E5%99%A8" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-gray-100 text-gray-800 border border-gray-200 hover:bg-gray-200">抖音：爱士惟/逆变器 ↗</a>
-                  <a href="https://www.zhihu.com/search?type=content&q=%E5%B7%A5%E5%95%86%E4%B8%9A%E5%82%A8%E8%83%BD%20%E9%80%86%E5%8F%98%E5%99%A8" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">知乎：工商储与逆变器讨论 ↗</a>
-                  <a href="https://www.reddit.com/search/?q=Solplanet+OR+AISWEI+inverter&sort=new" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100">Reddit：Solplanet 真实用户 ↗</a>
-                  <a href="https://www.productreview.com.au/listings/solplanet" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">ProductReview：澳洲口碑 ↗</a>
+                  <button type="button" data-exturl="https://www.baidu.com/s?wd=%E5%B0%8F%E7%BA%A2%E4%B9%A6+%E7%88%B1%E5%A3%AB%E6%83%9F+%E9%80%86%E5%8F%98%E5%99%A8" class="ext-jump-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">小红书：爱士惟讨论 ↗</button>
+                  <button type="button" data-exturl="https://www.baidu.com/s?wd=%E5%B0%8F%E7%BA%A2%E4%B9%A6+%E5%82%A8%E8%83%BD%E6%9F%9C+%E9%9C%80%E6%B1%82+OR+%E6%B1%82%E8%B4%AD" class="ext-jump-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">小红书：储能柜采购/商机 ↗</button>
+                  <button type="button" data-exturl="https://www.baidu.com/s?wd=%E6%8A%96%E9%9F%B3+%E7%88%B1%E5%A3%AB%E6%83%9F+OR+%E5%B7%A5%E5%95%86%E5%82%A8%E9%81%BF%E5%9D%91" class="ext-jump-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-gray-100 text-gray-800 border border-gray-200 hover:bg-gray-200">抖音：爱士惟/储能避坑 ↗</button>
+                  <button type="button" data-exturl="https://www.baidu.com/s?wd=site%3Azhihu.com+%E5%B7%A5%E5%95%86%E4%B8%9A%E5%82%A8%E8%83%BD+%E9%80%86%E5%8F%98%E5%99%A8" class="ext-jump-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">知乎：工商储与逆变器 ↗</button>
+                  <button type="button" data-exturl="https://www.reddit.com/search/?q=Solplanet+OR+AISWEI+inverter&sort=new" class="ext-jump-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100">Reddit：Solplanet 用户 ↗</button>
+                  <button type="button" data-exturl="https://www.productreview.com.au/listings/solplanet" class="ext-jump-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">ProductReview：澳洲口碑 ↗</button>
                 </div>
               </div>
 
-              <!-- Quick Manual Comment / Screenshot Capture -->
+              <!-- Quick Manual Lead / Comment / Screenshot Capture with AI OCR -->
               <div class="hairline-card p-4 space-y-3">
-                <div class="text-xs font-bold text-gray-900">+ 随手录入真实评论 / 安装商反馈 / 行业吐槽（参与后续品牌诊断）</div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-xs font-bold text-gray-900">+ 随手录商机线索 / 用户评论 / 截图（支持 AI 自动识图）</div>
+                  <label class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md hover:bg-indigo-100 cursor-pointer">
+                    + 传截图
+                    <input id="sentImgInput" type="file" accept="image/*" class="hidden" />
+                  </label>
+                </div>
+                <div id="sentImgPreviewWrap" class="hidden items-center gap-2.5 p-2 rounded-lg bg-indigo-50/50 border border-indigo-100">
+                  <img id="sentImgPreview" src="" alt="待录入截图" class="w-16 h-16 object-cover rounded border border-gray-200" />
+                  <div class="text-[11px] text-indigo-900 flex-1">已选截图！可直接点「✨ AI 识图提取并入库」，自动识别采购需求/评价内容并分类，不用手打字。</div>
+                  <button type="button" id="clearSentImgBtn" class="text-xs text-gray-400 hover:text-rose-600 px-1.5">✕</button>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <select id="sentPlatInput" class="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white">
-                    <option value="小红书评论">小红书评论</option>
-                    <option value="抖音/视频号评论">抖音/视频号评论</option>
+                    <option value="小红书">小红书</option>
+                    <option value="抖音/视频号">抖音/视频号</option>
                     <option value="公众号留言">公众号留言</option>
-                    <option value="安装商/客户群反馈">安装商/客户群反馈</option>
+                    <option value="安装商/客户群">安装商/客户群</option>
                     <option value="Reddit/海外社区">Reddit/海外社区</option>
                     <option value="知乎/行业论坛">知乎/行业论坛</option>
                   </select>
                   <select id="sentToneInput" class="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white">
-                    <option value="中性动态">中性疑问 / 需求</option>
+                    <option value="商机/采购需求">🔥 商机 / 客户采购需求</option>
+                    <option value="中性动态">中性疑问 / 产品咨询</option>
                     <option value="负面预警">负面吐槽 / 风险预警</option>
                     <option value="正向口碑">正向口碑 / 好评</option>
                   </select>
                   <input id="sentUrlInput" type="text" placeholder="原文链接（选填）" class="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white" />
                 </div>
-                <textarea id="sentTextInput" rows="2" placeholder="直接粘贴你在评论区、群聊或外网看到的用户原话、安装商痛点或产品评价..." class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white focus:outline-none focus:border-indigo-400"></textarea>
+                <textarea id="sentTextInput" rows="2" placeholder="粘贴用户原话/采购需求，或直接点右上角「+ 传截图」让 AI 自动识别提取..." class="w-full text-xs border border-gray-200 rounded-lg p-2.5 bg-white focus:outline-none focus:border-indigo-400"></textarea>
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-[11px] text-gray-400">入库后既可一键转为科普/回应选题，也会自动喂给「四维品牌诊断」</span>
-                  <button type="button" id="addSentLogBtn" class="px-3.5 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800">存入舆情库</button>
+                  <span class="text-[11px] text-gray-400">商机类支持一键复制转发销售；舆情类自动喂给「四维品牌诊断」</span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" id="aiExtractSentBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">✨ AI 识图提取并入库</button>
+                    <button type="button" id="addSentLogBtn" class="px-3 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800">直接存入</button>
+                  </div>
                 </div>
               </div>
 
@@ -2785,9 +2853,9 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div class="hairline-card p-4 space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-gray-900">爱士惟 / Solplanet 舆情池 (${filteredSent.length})</span>
-                    <div class="flex items-center gap-1">
-                      ${['全部', '负面预警', '正向口碑', '中性动态'].map(st => `
+                    <span class="text-xs font-bold text-gray-900">商机线索与爱士惟舆情池 (${filteredSent.length})</span>
+                    <div class="flex flex-wrap items-center gap-1">
+                      ${['全部', '商机/采购需求', '负面预警', '正向口碑', '中性动态'].map(st => `
                         <button type="button" data-sfilt="${st}" class="sfilt-btn px-2 py-0.5 text-[10px] rounded border ${sentimentFilter === st ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200'}">${st}</button>
                       `).join('')}
                     </div>
@@ -2805,8 +2873,10 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
                         <div class="text-xs font-semibold text-gray-900 leading-snug break-words">
                           ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline">${esc(s.title)} ↗</a>` : esc(s.title)}
                         </div>
-                        ${s.note && s.note !== s.title ? `<div class="text-[11px] text-gray-600 leading-relaxed break-words">${esc(s.note)}</div>` : ''}
-                        <div class="flex items-center justify-end gap-2 pt-1">
+                        ${s.image ? `<img src="${s.image}" alt="线索截图" class="sent-lightbox-img w-28 h-24 object-cover rounded-md border border-gray-200 cursor-zoom-in mt-1" />` : ''}
+                        ${s.note && s.note !== s.title ? `<div class="text-[11px] text-gray-600 leading-relaxed break-words whitespace-pre-line">${esc(s.note)}</div>` : ''}
+                        <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                          ${s.sentiment === '商机/采购需求' ? `<button type="button" data-sent2sales="${s.id}" class="sent-to-sales-btn text-[10px] font-semibold text-amber-700 hover:underline">📋 复制转发销售</button>` : ''}
                           <button type="button" data-sent2draft="${s.id}" class="sent-to-draft-btn text-[10px] font-medium text-indigo-600 hover:underline">→ 转为回应/科普选题</button>
                           <button type="button" data-delsent="${s.id}" class="del-sent-btn text-[10px] text-gray-400 hover:text-rose-600">删除</button>
                         </div>
@@ -3071,24 +3141,116 @@ ${evidenceText}`;
 
       // Sentiment tab listeners
       if (brandDiagTab === 'sentiment') {
+        let pendingSentImg = '';
+        container.querySelectorAll('.ext-jump-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const u = b.dataset.exturl;
+            if (!u) return;
+            const win = window.open(u, '_blank', 'noopener');
+            if (!win) window.location.href = u;
+          });
+        });
+        const imgInput = document.getElementById('sentImgInput');
+        const imgWrap = document.getElementById('sentImgPreviewWrap');
+        const imgEl = document.getElementById('sentImgPreview');
+        if (imgInput) {
+          imgInput.addEventListener('change', async e => {
+            const f = (e.target.files || [])[0];
+            if (!f) return;
+            try {
+              pendingSentImg = await compressImageFile(f);
+              imgEl.src = pendingSentImg;
+              imgWrap.classList.remove('hidden');
+              imgWrap.classList.add('flex');
+              showToast('截图已就绪，可点「✨ AI 识图提取并入库」', 'success');
+            } catch (err) {
+              showToast('图片处理失败，请重试', 'error');
+            }
+          });
+        }
+        const clearImgBtn = document.getElementById('clearSentImgBtn');
+        if (clearImgBtn) {
+          clearImgBtn.addEventListener('click', () => {
+            pendingSentImg = '';
+            imgEl.src = '';
+            imgWrap.classList.add('hidden');
+            imgWrap.classList.remove('flex');
+          });
+        }
+        container.querySelectorAll('.sent-lightbox-img').forEach(img => {
+          img.addEventListener('click', () => openImageLightbox(img.src));
+        });
+        container.querySelectorAll('.sent-to-sales-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const s = bd.sentimentLogs.find(x => x.id === b.dataset.sent2sales);
+            if (!s) return;
+            const msg = `【潜在采购商机线索 · 来自${s.platform}】\n日期：${s.date}\n需求概要：${s.title}\n详细内容与建议：${s.note}${s.url ? `\n原帖链接：${s.url}` : ''}`;
+            copyText(msg, '已复制商机简报，可直接粘贴转发销售群');
+          });
+        });
         container.querySelectorAll('.sfilt-btn').forEach(b => b.addEventListener('click', () => { sentimentFilter = b.dataset.sfilt; renderCurrentView(); }));
         container.querySelectorAll('.ibiz-btn').forEach(b => b.addEventListener('click', () => { indBizFilter = b.dataset.ibiz; renderCurrentView(); }));
         document.getElementById('addSentLogBtn').addEventListener('click', () => {
           const text = document.getElementById('sentTextInput').value.trim();
-          if (!text) return showToast('请先输入评论或反馈内容', 'error');
+          if (!text && !pendingSentImg) return showToast('请先输入文字或上传截图', 'error');
           bd.sentimentLogs.unshift({
             id: 'bs_' + Date.now(),
             date: new Date().toISOString().slice(0, 10),
             platform: document.getElementById('sentPlatInput').value,
             sentiment: document.getElementById('sentToneInput').value,
-            title: text.slice(0, 60) + (text.length > 60 ? '...' : ''),
+            title: text ? (text.slice(0, 60) + (text.length > 60 ? '...' : '')) : `${document.getElementById('sentPlatInput').value} 截图记录`,
             url: document.getElementById('sentUrlInput').value.trim(),
-            note: text,
-            image: ''
+            note: text || '已上传截图（点击缩略图放大查看）',
+            image: pendingSentImg
           });
           saveState();
-          showToast('已存入爱士惟舆情库', 'success');
+          showToast('已存入商机与舆情库', 'success');
           renderCurrentView();
+        });
+        document.getElementById('aiExtractSentBtn').addEventListener('click', async () => {
+          const text = document.getElementById('sentTextInput').value.trim();
+          if (!text && !pendingSentImg) return showToast('请先上传截图或粘贴文字内容', 'error');
+          const prompt = `你是爱士惟 (AISWEI / Solplanet) 市场与商机情报助手。请仔细读取用户上传的社媒截图（或粘贴文字），输出纯 JSON（不要 markdown 代码块），包含以下字段：
+- sentiment: 只能选其一："商机/采购需求"（如求购储能柜/逆变器/找现货/询价）、"负面预警"（故障/投诉/避坑）、"正向口碑"、"中性动态"
+- title: 一句话精炼标题（28字内，如“海外求购35台241/261kWh储能柜（乌克兰基辅现货）”）
+- note: 提炼核心关键信息（型号/数量/地区/要求或核心痛点）+ 1句给爱士惟市场或销售的跟进建议（100字内）
+
+用户补充文字：${text || '（无，请直接识别截图内容）'}`;
+          const raw = await callGeminiAI(prompt, pendingSentImg ? [pendingSentImg] : []);
+          if (raw) {
+            try {
+              const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
+              const parsed = JSON.parse(cleaned);
+              const tone = ['商机/采购需求', '负面预警', '正向口碑', '中性动态'].includes(parsed.sentiment) ? parsed.sentiment : document.getElementById('sentToneInput').value;
+              bd.sentimentLogs.unshift({
+                id: 'bs_' + Date.now(),
+                date: new Date().toISOString().slice(0, 10),
+                platform: document.getElementById('sentPlatInput').value,
+                sentiment: tone,
+                title: parsed.title || text.slice(0, 50) || 'AI 识图提取记录',
+                url: document.getElementById('sentUrlInput').value.trim(),
+                note: parsed.note || text,
+                image: pendingSentImg
+              });
+              saveState();
+              showToast(`AI 识图入库成功（已归类为：${tone}）`, 'success');
+              renderCurrentView();
+            } catch (e) {
+              bd.sentimentLogs.unshift({
+                id: 'bs_' + Date.now(),
+                date: new Date().toISOString().slice(0, 10),
+                platform: document.getElementById('sentPlatInput').value,
+                sentiment: document.getElementById('sentToneInput').value,
+                title: text.slice(0, 50) || 'AI 识图记录',
+                url: document.getElementById('sentUrlInput').value.trim(),
+                note: raw,
+                image: pendingSentImg
+              });
+              saveState();
+              showToast('AI 识图完成并已入库', 'success');
+              renderCurrentView();
+            }
+          }
         });
         document.getElementById('aiSynthSentimentBtn').addEventListener('click', async () => {
           const sTxt = (bd.sentimentLogs || []).slice(0, 10).map(s => `[${s.sentiment}/${s.platform}] ${s.title}：${s.note}`).join('\n');
