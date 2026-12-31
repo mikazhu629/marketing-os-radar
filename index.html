@@ -172,7 +172,7 @@
         <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
           <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
           <div class="min-w-0">
-            <div class="text-xs font-medium text-emerald-900">本地独立运行 · v16.0</div>
+            <div class="text-xs font-medium text-emerald-900">本地独立运行 · v17.0</div>
             <div class="text-[10px] text-emerald-700 truncate">数据存本机 · 支持 JSON 备份</div>
           </div>
         </div>
@@ -721,6 +721,9 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
     }
+    function renderLightMd(str) {
+      return esc(str || '').replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-gray-900">$1</strong>');
+    }
 
     function showToast(msg, type = 'dark') {
       const container = document.getElementById('toastContainer');
@@ -1154,7 +1157,12 @@
       lucide.createIcons();
     }
 
+    let activeModalPasteHandler = null;
     function closeModal() {
+      if (activeModalPasteHandler) {
+        document.removeEventListener('paste', activeModalPasteHandler);
+        activeModalPasteHandler = null;
+      }
       const overlay = document.getElementById('modalOverlay');
       overlay.classList.add('hidden');
       overlay.classList.remove('flex');
@@ -2026,7 +2034,7 @@ ${active.body}`;
               </div>
               <span class="text-[11px] text-gray-500">国内平台精细打法 × 海外全球品牌叙事 → 个人认知复利</span>
             </div>
-            <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(state.brandGrowthInsight || '云端升级后，每次同步将强制均衡精选「3 篇国内营销与平台案例 + 3 篇海外顶级品牌案例」，并自动提炼国内外营销打法对比、底层方法论与爱士惟/Solplanet 工作赋能建议。你也可以现在点右上角「生成今日认知复盘」立即提炼。')}</div>
+            <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${renderLightMd(state.brandGrowthInsight || '云端升级后，每次同步将强制均衡精选「3 篇国内营销与平台案例 + 3 篇海外顶级品牌案例」，并自动提炼国内外营销打法对比、底层方法论与爱士惟/Solplanet 工作赋能建议。你也可以现在点右上角「生成今日认知复盘」立即提炼。')}</div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -2434,7 +2442,7 @@ site:linkedin.com/posts/solplanet OR site:linkedin.com/company/solplanet @8 ~14d
               </div>
               <span class="text-[11px] text-gray-500">社媒 · 展会 · 赞助 · 安装商营销优先级高于常规新闻稿</span>
             </div>
-            <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(state.competitorPlaybookSummary || '云端升级后将每日自动提炼 16 家竞品的「社媒/展会/品牌活动/渠道打法」全局洞察；你也可以现在点击右上角「AI 全局打法简报」立即生成一次综合研判。')}</div>
+            <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${renderLightMd(state.competitorPlaybookSummary || '云端升级后将每日自动提炼 16 家竞品的「社媒/展会/品牌活动/渠道打法」全局洞察；你也可以现在点击右上角「AI 全局打法简报」立即生成一次综合研判。')}</div>
           </div>
 
           <div class="space-y-2">
@@ -2817,7 +2825,7 @@ ${logsText || '暂无具体记录，请基于该品牌近年公开品牌定位�
                   </div>
                   <button type="button" id="aiSynthSentimentBtn" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-indigo-600 text-white hover:bg-indigo-700 self-start sm:self-auto">✨ 立即 AI 提炼痛点</button>
                 </div>
-                <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${esc(bd.sentimentSummary || '云端配置新增舆情与品类 RSS 后，每日自动汇总受众对爱士惟/Solplanet 的评价及对储能系统、工商储 PCS、地面电站、智慧能源的真实痛点；也可随手在下方录入小红书/抖音/安装商群评论后点右侧按钮提炼。')}</div>
+                <div class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">${renderLightMd(bd.sentimentSummary || '云端配置新增舆情与品类 RSS 后，每日自动汇总受众对爱士惟/Solplanet 的评价及对储能系统、工商储 PCS、地面电站、智慧能源的真实痛点；也可随手在下方录入小红书/抖音/安装商群评论后点右侧按钮提炼。')}</div>
               </div>
 
               <!-- 1-Click Social & Community Inspection Links (iOS & Desktop Safe) -->
@@ -3863,87 +3871,338 @@ ${table}`;
       });
     }
 
+    const CASE_DRAFT_KEY = 'marketing_os_case_modal_draft_v17';
+
+    async function fetchArticleViaJina(rawUrl) {
+      const clean = (rawUrl || '').trim();
+      if (!/^https?:\/\//i.test(clean)) return { ok: false, reason: 'invalid_url' };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 16000);
+      try {
+        const resp = await fetch('https://r.jina.ai/' + clean, {
+          headers: { 'Accept': 'text/plain' },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!resp.ok) return { ok: false, reason: 'blocked' };
+        const txt = await resp.text();
+        if (!txt || txt.length < 120 || /验证|登录查看|Access Denied|403 Forbidden|Just a moment/i.test(txt.slice(0, 400))) {
+          return { ok: false, reason: 'login_wall' };
+        }
+        const imgs = [];
+        const re = /!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g;
+        let m;
+        while ((m = re.exec(txt)) !== null && imgs.length < 2) {
+          const u = m[1];
+          if (!/favicon|avatar|icon|logo|1x1|\.svg/i.test(u) && !imgs.includes(u)) imgs.push(u);
+        }
+        return { ok: true, text: txt.slice(0, 3800), images: imgs };
+      } catch (err) {
+        clearTimeout(timer);
+        return { ok: false, reason: 'network' };
+      }
+    }
+
     function openAddCaseModal() {
+      let draft = {};
+      try { draft = JSON.parse(localStorage.getItem(CASE_DRAFT_KEY) || '{}') || {}; } catch (e) { draft = {}; }
+      let modalImages = Array.isArray(draft.images) ? draft.images.slice(0, 4) : [];
+      let fetchedCoverImages = Array.isArray(draft.coverImages) ? draft.coverImages.slice(0, 2) : [];
+
       openModal(
-        '沉淀营销观察 / 优秀案例',
+        '沉淀营销观察 / 优秀案例（极速 AI 拆解）',
         `
-          <div>
-            <label class="block text-xs font-medium text-gray-700 mb-1">标题</label>
-            <input id="mCaseTitle" type="text" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg" placeholder="一句话概括这个案例或观察" />
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1">分类</label>
-              <select id="mCaseCat" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg bg-white">
-                <option value="整合 Campaign">整合 Campaign</option>
-                <option value="品牌定位与心智">品牌定位与心智</option>
-                <option value="视觉与设计美学">视觉与设计美学</option>
-                <option value="事件/跨界营销">事件/跨界营销</option>
-                <option value="B2B 破圈打法">B2B 破圈打法</option>
-                <option value="高维认知沉淀">高维认知沉淀</option>
-              </select>
+          <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-100 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-indigo-900">⚡ 极速投喂（贴链接 / Ctrl+V 贴图 / 写一句话，任选其一）</span>
+              <div class="flex items-center gap-1.5">
+                <label class="px-2 py-1 text-[11px] font-medium bg-white border border-indigo-200 text-indigo-700 rounded-md hover:bg-indigo-50 cursor-pointer">
+                  + 传海报图
+                  <input id="mCaseImgInput" type="file" accept="image/*" multiple class="hidden" />
+                </label>
+                <button type="button" id="mClearCaseDraftBtn" class="px-2 py-1 text-[11px] text-gray-500 hover:text-rose-600">清空草稿</button>
+              </div>
             </div>
-            <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1">适用平台</label>
-              <select id="mCasePlat" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg bg-white">
-                <option value="全平台">全平台</option>
-                ${PLATFORMS.map(p => `<option value="${p}">${p}</option>`).join('')}
-              </select>
+            <input id="mCaseFeedUrl" type="text" value="${esc(draft.feedUrl || '')}" class="w-full px-3 py-2 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:border-indigo-500" placeholder="粘贴案例文章链接（支持公众号/数英/SocialBeta/品牌星球/外媒等，AI 自动抓正文）" />
+            <textarea id="mCaseQuickNote" rows="2" class="w-full px-3 py-2 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:border-indigo-500" placeholder="或者直接写一句话/粘正文片段，也可以直接按 Ctrl+V 粘贴截图/海报...">${esc(draft.quickNote || '')}</textarea>
+            <div id="mCaseImgPreviewRow" class="flex flex-wrap gap-2 ${modalImages.length ? '' : 'hidden'}"></div>
+            <div id="mCaseFetchStatus" class="text-[11px] text-indigo-700 hidden"></div>
+            <button type="button" id="mCaseAiAutoBtn" class="w-full py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors">
+              ✨ AI 自动抓取 / 识图并填满全部 5 维拆解
+            </button>
+          </div>
+
+          <details id="mCaseDetailsBox" class="rounded-xl border border-gray-200 bg-white p-3.5 space-y-3" ${draft.title ? 'open' : ''}>
+            <summary class="text-xs font-semibold text-gray-800 cursor-pointer select-none">展开查看 / 微调 5 维拆解详情（AI 填完后可直接存入）</summary>
+            <div class="pt-3 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-600 mb-1">品牌名</label>
+                  <input id="mCaseBrand" type="text" value="${esc(draft.brand || '')}" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg" placeholder="如：小米 / 德佑" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-600 mb-1">国内 / 海外</label>
+                  <select id="mCaseRegion" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg bg-white">
+                    <option value="国内营销" ${draft.region === '国内营销' ? 'selected' : ''}>国内营销</option>
+                    <option value="海外营销" ${draft.region === '海外营销' ? 'selected' : ''}>海外营销</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-600 mb-1">核心动作（15字内）</label>
+                  <input id="mCaseAction" type="text" value="${esc(draft.action || '')}" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg" placeholder="如：联名央视推年终策划" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-gray-600 mb-1">深度标题</label>
+                <input id="mCaseTitle" type="text" value="${esc(draft.title || '')}" class="w-full px-3 py-1.5 text-xs border border-gray-200 rounded-lg" placeholder="品牌：核心观点或策略命题" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-600 mb-1">分类</label>
+                  <select id="mCaseCat" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg bg-white">
+                    ${['整合 Campaign', '国内平台打法', '品牌定位与心智', '视觉与设计美学', '事件/跨界营销', 'B2B 破圈打法', '高维认知沉淀'].map(o => `<option value="${o}" ${draft.category === o ? 'selected' : ''}>${o}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-600 mb-1">主阵地平台</label>
+                  <select id="mCasePlat" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg bg-white">
+                    <option value="全平台" ${(!draft.platform || draft.platform === '全平台') ? 'selected' : ''}>全平台</option>
+                    ${PLATFORMS.map(pl => `<option value="${pl}" ${draft.platform === pl ? 'selected' : ''}>${pl}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-gray-600 mb-1">1. 核心动作与商业背景</label>
+                <input id="mCaseGoal" type="text" value="${esc(draft.goal || '')}" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg" placeholder="想解决什么商业或心智难题？" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-gray-600 mb-1">2. Strategy Review · 策略机制拆解</label>
+                <textarea id="mCaseDistilled" rows="2" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg">${esc(draft.distilled || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-gray-600 mb-1">3. 视觉、表达与执行亮点</label>
+                <textarea id="mCaseExcerpt" rows="2" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg">${esc(draft.excerpt || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-gray-600 mb-1">4. 批判性判断与证据局限</label>
+                <input id="mCaseLogic" type="text" value="${esc(draft.logic || '')}" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-600 mb-1">5. 可迁移方法与工作启发</label>
+                  <input id="mCaseTpl" type="text" value="${esc(draft.template || '')}" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-gray-600 mb-1">出处 / 链接</label>
+                  <input id="mCaseSource" type="text" value="${esc(draft.source || '')}" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg" />
+                </div>
+              </div>
             </div>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-700 mb-1">1. 商业目标与背景</label>
-            <input id="mCaseGoal" type="text" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg" placeholder="这个 Campaign/动作想解决什么商业或心智难题？" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-700 mb-1">2. 核心创意与打法拆解</label>
-            <textarea id="mCaseDistilled" rows="2" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg" placeholder="核心创意机制、渠道组合或传播杠杆是什么？"></textarea>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-700 mb-1">3. 视觉 / 表达亮点</label>
-            <textarea id="mCaseExcerpt" rows="2" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg" placeholder="设计语言、画面细节或文案记忆点"></textarea>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-700 mb-1">4. 底层营销逻辑（为什么有效）</label>
-            <input id="mCaseLogic" type="text" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg" placeholder="心理学 / 心智模型 / 传播学归因" />
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1">可复用模板 / 公式</label>
-              <input id="mCaseTpl" type="text" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg" placeholder="如：痛点+实测+对比" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1">出处 / 链接</label>
-              <input id="mCaseSource" type="text" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg" placeholder="公众号 / 抖音博主 / 品牌官网" />
-            </div>
-          </div>
+          </details>
+          <div class="text-[11px] text-gray-400">已开启防误关与自动草稿暂存：点弹窗外部不会关闭，输入实时防丢。</div>
         `,
         `
           <button type="button" id="mCancelBtn" class="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-lg">取消</button>
           <button type="button" id="mSaveCaseBtn" class="px-4 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800">存入知识库</button>
         `
       );
+
+      function persistCaseModalDraft() {
+        const snapshot = {
+          feedUrl: document.getElementById('mCaseFeedUrl')?.value || '',
+          quickNote: document.getElementById('mCaseQuickNote')?.value || '',
+          brand: document.getElementById('mCaseBrand')?.value || '',
+          region: document.getElementById('mCaseRegion')?.value || '国内营销',
+          action: document.getElementById('mCaseAction')?.value || '',
+          title: document.getElementById('mCaseTitle')?.value || '',
+          category: document.getElementById('mCaseCat')?.value || '整合 Campaign',
+          platform: document.getElementById('mCasePlat')?.value || '全平台',
+          goal: document.getElementById('mCaseGoal')?.value || '',
+          distilled: document.getElementById('mCaseDistilled')?.value || '',
+          excerpt: document.getElementById('mCaseExcerpt')?.value || '',
+          logic: document.getElementById('mCaseLogic')?.value || '',
+          template: document.getElementById('mCaseTpl')?.value || '',
+          source: document.getElementById('mCaseSource')?.value || '',
+          images: modalImages,
+          coverImages: fetchedCoverImages
+        };
+        try { localStorage.setItem(CASE_DRAFT_KEY, JSON.stringify(snapshot)); } catch (e) {}
+      }
+
+      function renderModalImgPreviews() {
+        const row = document.getElementById('mCaseImgPreviewRow');
+        if (!row) return;
+        if (!modalImages.length) { row.classList.add('hidden'); row.innerHTML = ''; return; }
+        row.classList.remove('hidden');
+        row.innerHTML = modalImages.map((src, idx) => `
+          <div class="relative">
+            <img src="${src}" alt="待拆解海报" class="w-16 h-16 object-cover rounded-lg border border-indigo-200" />
+            <button type="button" data-rmmimg="${idx}" class="rm-mcase-img absolute -top-1 -right-1 w-4 h-4 rounded-full bg-gray-900 text-white text-[10px] leading-none">×</button>
+          </div>
+        `).join('');
+        row.querySelectorAll('.rm-mcase-img').forEach(btn => {
+          btn.addEventListener('click', () => {
+            modalImages.splice(Number(btn.dataset.rmmimg), 1);
+            renderModalImgPreviews();
+            persistCaseModalDraft();
+          });
+        });
+      }
+      renderModalImgPreviews();
+
+      // Auto-save draft on any input/select change
+      ['mCaseFeedUrl','mCaseQuickNote','mCaseBrand','mCaseRegion','mCaseAction','mCaseTitle','mCaseCat','mCasePlat','mCaseGoal','mCaseDistilled','mCaseExcerpt','mCaseLogic','mCaseTpl','mCaseSource'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('input', persistCaseModalDraft);
+          el.addEventListener('change', persistCaseModalDraft);
+        }
+      });
+
+      // File upload & Ctrl+V clipboard screenshot paste!
+      const imgInput = document.getElementById('mCaseImgInput');
+      if (imgInput) {
+        imgInput.addEventListener('change', async e => {
+          for (const f of Array.from(e.target.files || []).slice(0, 4 - modalImages.length)) {
+            try { modalImages.push(await compressImageFile(f)); } catch (err) {}
+          }
+          renderModalImgPreviews();
+          persistCaseModalDraft();
+        });
+      }
+      activeModalPasteHandler = async e => {
+        const items = Array.from(e.clipboardData?.items || []);
+        const imgFiles = items.filter(it => it.type && it.type.startsWith('image/')).map(it => it.getAsFile()).filter(Boolean);
+        if (!imgFiles.length) return;
+        for (const f of imgFiles.slice(0, 4 - modalImages.length)) {
+          try { modalImages.push(await compressImageFile(f)); } catch (err) {}
+        }
+        renderModalImgPreviews();
+        persistCaseModalDraft();
+        showToast('已粘贴海报截图，可直接点「✨ AI 自动抓取/识图」', 'success');
+      };
+      document.addEventListener('paste', activeModalPasteHandler);
+
+      document.getElementById('mClearCaseDraftBtn').addEventListener('click', () => {
+        try { localStorage.removeItem(CASE_DRAFT_KEY); } catch (e) {}
+        modalImages = []; fetchedCoverImages = [];
+        closeModal();
+        openAddCaseModal();
+        showToast('已清空草稿');
+      });
+
+      // 1-Click AI Fetch URL + Vision OCR + Auto-Fill all 5 lenses!
+      document.getElementById('mCaseAiAutoBtn').addEventListener('click', async () => {
+        const feedUrl = document.getElementById('mCaseFeedUrl').value.trim();
+        const quickNote = document.getElementById('mCaseQuickNote').value.trim();
+        const statusEl = document.getElementById('mCaseFetchStatus');
+        if (!feedUrl && !quickNote && modalImages.length === 0) {
+          return showToast('请先贴入链接、写一句话或 Ctrl+V 粘贴截图', 'error');
+        }
+        let fetchedText = '';
+        if (feedUrl && /^https?:\/\//i.test(feedUrl)) {
+          statusEl.classList.remove('hidden');
+          statusEl.textContent = '⏳ 正在抓取链接正文与配图...';
+          const fRes = await fetchArticleViaJina(feedUrl);
+          if (fRes.ok) {
+            fetchedText = fRes.text;
+            if (fRes.images && fRes.images.length) fetchedCoverImages = fRes.images;
+            statusEl.textContent = '✅ 链接正文抓取成功，正在由 AI 生成 5 维拆解...';
+          } else {
+            statusEl.textContent = '⚠️ 该链接有登录墙/反爬限制，无法自动拉全文；建议 Ctrl+V 粘一张截图或贴两段正文再点拆解。';
+            if (!quickNote && modalImages.length === 0) {
+              showToast('该平台链接有登录墙，请贴截图或正文两段', 'error');
+              return;
+            }
+          }
+        } else {
+          statusEl.classList.remove('hidden');
+          statusEl.textContent = '✨ AI 正在识图并生成 5 维拆解...';
+        }
+
+        const prompt = `你是资深全球品牌营销专家。请基于下面提供的案例链接正文、用户笔记与附带海报截图，输出纯 JSON（不要 markdown 代码块），自动填满所有字段：
+- brand: 品牌名（简短准确）
+- region: 只能填 "国内营销" 或 "海外营销"
+- action: 一句话概括品牌具体动作（15字内）
+- category: 从以下选1个：整合 Campaign / 国内平台打法 / 品牌定位与心智 / 视觉与设计美学 / 事件/跨界营销 / B2B 破圈打法 / 高维认知沉淀
+- platform: 适用平台（如 全平台 / 公众号 / 视频号 / 抖音 / 小红书 / 爱士惟 LinkedIn）
+- title: 提炼后的深度标题（格式：品牌：核心观点或策略命题）
+- goal: 1. 核心动作与商业背景（70字内）
+- distilled: 2. Strategy Review 策略机制拆解（100字内）
+- excerpt: 3. 视觉、表达与执行亮点（如有海报图请结合构图配色点评，70字内）
+- logic: 4. 批判性判断与证据局限（80字内）
+- template: 5. 可迁移方法与工作启发（赋能品牌操盘与爱士惟/Solplanet 实战，85字内）
+
+原文链接：${feedUrl || '无'}
+用户笔记：${quickNote || '无'}
+抓取的正文内容：
+${fetchedText || '（无链接正文，请结合用户笔记与截图分析）'}`;
+
+        const raw = await callGeminiAI(prompt, modalImages);
+        if (raw) {
+          try {
+            const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
+            const parsed = JSON.parse(cleaned);
+            if (parsed.brand) document.getElementById('mCaseBrand').value = parsed.brand;
+            if (parsed.region === '国内营销' || parsed.region === '海外营销') document.getElementById('mCaseRegion').value = parsed.region;
+            if (parsed.action) document.getElementById('mCaseAction').value = parsed.action;
+            if (parsed.title) document.getElementById('mCaseTitle').value = parsed.title;
+            if (parsed.category) document.getElementById('mCaseCat').value = parsed.category;
+            if (parsed.platform && Array.from(document.getElementById('mCasePlat').options).some(o => o.value === parsed.platform)) {
+              document.getElementById('mCasePlat').value = parsed.platform;
+            }
+            if (parsed.goal) document.getElementById('mCaseGoal').value = parsed.goal;
+            if (parsed.distilled) document.getElementById('mCaseDistilled').value = parsed.distilled;
+            if (parsed.excerpt) document.getElementById('mCaseExcerpt').value = parsed.excerpt;
+            if (parsed.logic) document.getElementById('mCaseLogic').value = parsed.logic;
+            if (parsed.template) document.getElementById('mCaseTpl').value = parsed.template;
+            if (feedUrl && !document.getElementById('mCaseSource').value.trim()) {
+              document.getElementById('mCaseSource').value = feedUrl;
+            }
+            document.getElementById('mCaseDetailsBox').open = true;
+            statusEl.textContent = '🎉 5 维拆解已自动填满！检查无误直接点右下角「存入知识库」。';
+            persistCaseModalDraft();
+            showToast('AI 5 维拆解已自动填表', 'success');
+          } catch (e) {
+            document.getElementById('mCaseDistilled').value = raw;
+            document.getElementById('mCaseDetailsBox').open = true;
+            statusEl.textContent = '已完成分析，可微调后存入。';
+            persistCaseModalDraft();
+          }
+        }
+      });
+
       document.getElementById('mCancelBtn').addEventListener('click', closeModal);
       document.getElementById('mSaveCaseBtn').addEventListener('click', () => {
-        const title = document.getElementById('mCaseTitle').value.trim();
-        if (!title) { showToast('请输入标题', 'error'); return; }
+        const title = document.getElementById('mCaseTitle').value.trim() || document.getElementById('mCaseQuickNote').value.trim().slice(0, 40);
+        if (!title) { showToast('请先点上方「✨ AI 自动抓取/识图」或填写标题', 'error'); return; }
+        const feedUrl = document.getElementById('mCaseFeedUrl').value.trim();
         const item = {
           id: 'k_' + Date.now(),
+          brand: document.getElementById('mCaseBrand').value.trim(),
+          region: document.getElementById('mCaseRegion').value,
+          action: document.getElementById('mCaseAction').value.trim(),
+          caseType: document.getElementById('mCaseCat').value,
           title,
           category: document.getElementById('mCaseCat').value,
           platform: document.getElementById('mCasePlat').value,
+          platformFocus: document.getElementById('mCasePlat').value,
           date: new Date().toISOString().slice(0, 10),
           starred: false,
+          images: modalImages.slice(),
+          coverImages: fetchedCoverImages.slice(),
+          coverImage: fetchedCoverImages[0] || '',
           goal: document.getElementById('mCaseGoal').value.trim() || '待补充商业目标与背景',
-          distilled: document.getElementById('mCaseDistilled').value.trim() || '待补充核心打法拆解',
-          logic: document.getElementById('mCaseLogic').value.trim() || '待补充底层营销逻辑',
-          excerpt: document.getElementById('mCaseExcerpt').value.trim() || '待补充案例细节',
-          template: document.getElementById('mCaseTpl').value.trim() || '待提炼复用公式',
-          source: document.getElementById('mCaseSource').value.trim() || '手动录入'
+          distilled: document.getElementById('mCaseDistilled').value.trim() || document.getElementById('mCaseQuickNote').value.trim() || '待补充核心打法拆解',
+          logic: document.getElementById('mCaseLogic').value.trim() || '待补充批判性判断与证据局限',
+          excerpt: document.getElementById('mCaseExcerpt').value.trim() || '待补充视觉与表达亮点',
+          template: document.getElementById('mCaseTpl').value.trim() || '待提炼可迁移方法与工作启发',
+          source: document.getElementById('mCaseSource').value.trim() || feedUrl || '手动录入'
         };
         state.cases.unshift(item);
         activeCaseId = item.id;
         saveState();
+        try { localStorage.removeItem(CASE_DRAFT_KEY); } catch (e) {}
         closeModal();
         showToast('已沉淀到营销观察库', 'success');
         if (currentView !== 'cases') switchView('cases'); else renderCurrentView();
@@ -4242,9 +4501,7 @@ LinkedIn,12500,1900,3.6,8,22</textarea>
     document.getElementById('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
     document.getElementById('mobileBackdrop').addEventListener('click', closeMobileSidebar);
     document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
-    document.getElementById('modalOverlay').addEventListener('click', e => {
-      if (e.target === document.getElementById('modalOverlay')) closeModal();
-    });
+    // Backdrop click-to-close intentionally disabled to prevent accidental loss of unsaved form input; use × or 取消 button.
 
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
