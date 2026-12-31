@@ -13,6 +13,9 @@ import json
 import os
 import re
 import sqlite3
+import hashlib
+import html as html_lib
+import urllib.parse
 import urllib.request
 
 BRAND_KEYWORDS = {
@@ -139,43 +142,189 @@ def call_gemini(prompt: str, timeout: int = 50):
 
 
 
-def extract_real_url_and_visuals(url: str):
-    """For the 6 curated cases, follow redirects to get real publisher URL, og:image (key visual), and video URL."""
-    res = {"realUrl": "", "coverImage": "", "videoUrl": ""}
-    if not url or not url.startswith("http"):
-        return res
+CASE_COVERS_DIR = os.path.join("assets", "case_covers")
+
+
+def is_valid_image_bytes(data: bytes) -> bool:
+    if not data or len(data) < 6000 or len(data) > 3_500_000:
+        return False
+    return (
+        data.startswith(b"\xff\xd8\xff")  # JPEG
+        or data.startswith(b"\x89PNG\r\n\x1a\n")  # PNG
+        or (data.startswith(b"RIFF") and data[8:12] == b"WEBP")  # WebP
+    )
+
+
+def guess_img_ext(data: bytes) -> str:
+    if data.startswith(b"\x89PNG"):
+        return ".png"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return ".webp"
+    return ".jpg"
+
+
+def download_cover_to_repo(img_url: str, slug: str) -> str:
+    """Download a real campaign KV image into assets/case_covers/ so GitHub Pages serves it with zero hotlink failures."""
+    if not img_url or not img_url.startswith("http"):
+        return ""
+    low = img_url.lower()
+    if any(b in low for b in ("favicon", "logo_google", "googleusercontent.com/s2", ".svg", "1x1", "avatar", "icon")):
+        return ""
+    os.makedirs(CASE_COVERS_DIR, exist_ok=True)
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
     }
     try:
-        req = urllib.request.Request(url, headers=headers)
+        req = urllib.request.Request(img_url, headers=headers)
         with urllib.request.urlopen(req, timeout=8) as resp:
-            final_url = resp.geturl() or url
-            if "news.google.com" not in final_url and "consent.google.com" not in final_url:
-                res["realUrl"] = final_url
-                raw_html = resp.read(220000).decode("utf-8", errors="ignore")
-                # Extract og:image or twitter:image
-                for pat in (
-                    r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\'](https?://[^"\']+)["\']',
-                    r'<meta[^>]+content=["\'](https?://[^"\']+)["\'][^>]+property=["\']og:image["\']',
-                    r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\'](https?://[^"\']+)["\']',
-                ):
-                    m = re.search(pat, raw_html, re.IGNORECASE)
-                    if m and not any(bad in m.group(1).lower() for bad in ("googleusercontent.com/s2", "favicon", "logo_google")):
-                        res["coverImage"] = m.group(1).strip()
-                        break
-                # Extract video link (og:video or embedded YouTube/Bilibili)
-                for vpat in (
-                    r'<meta[^>]+property=["\']og:video(?::url)?["\'][^>]+content=["\'](https?://[^"\']+)["\']',
-                    r'(https?://(?:www\.)?(?:youtube\.com/watch\?v=[\w-]+|youtu\.be/[\w-]+|bilibili\.com/video/BV[\w]+))',
-                ):
-                    vm = re.search(vpat, raw_html, re.IGNORECASE)
-                    if vm:
-                        res["videoUrl"] = vm.group(1).strip()
-                        break
+            data = resp.read(3_600_000)
+        if not is_valid_image_bytes(data):
+            return ""
+        ext = guess_img_ext(data)
+        h = hashlib.md5(f"{slug}:{img_url}".encode("utf-8")).hexdigest()[:12]
+        fname = f"kv_{h}{ext}"
+        out_path = os.path.join(CASE_COVERS_DIR, fname)
+        with open(out_path, "wb") as f:
+            f.write(data)
+        return f"./assets/case_covers/{fname}"
+    except Exception:
+        return ""
+
+
+def search_bing_kv_images(query: str, max_count: int = 2):
+    """Fetch real campaign KV / poster image URLs from Bing Images (zero API key, works cleanly on GitHub Actions)."""
+    if not query.strip():
+        return []
+    url = f"https://www.bing.com/images/search?q={urllib.parse.quote_plus(query)}&form=HDRSC2&first=1"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    }
+    found = []
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            page = resp.read(350_000).decode("utf-8", errors="ignore")
+        # Bing embeds JSON metadata with murl (original image URL)
+        for m in re.finditer(r'murl&quot;:&quot;(https?://[^&]+?)&quot;', page):
+            cand = html_lib.unescape(m.group(1)).strip()
+            if cand not in found and not any(b in cand.lower() for b in (".svg", "favicon", "stock", "shutterstock", "gettyimages")):
+                found.append(cand)
+            if len(found) >= max_count * 4:
+                break
     except Exception:
         pass
+    return found
+
+
+def search_embeddable_video(query: str, is_cn: bool = False):
+    """Find a real YouTube or Bilibili campaign video embed URL."""
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+    }
+    try:
+        if is_cn:
+            u = f"https://www.bing.com/videos/search?q={urllib.parse.quote_plus(query + ' bilibili')}"
+            req = urllib.request.Request(u, headers=headers)
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                page = resp.read(250_000).decode("utf-8", errors="ignore")
+            bm = re.search(r'bilibili\.com/video/(BV[0-9A-Za-z]{8,14})', page)
+            if bm:
+                bvid = bm.group(1)
+                return f"https://www.bilibili.com/video/{bvid}", f"https://player.bilibili.com/player.html?bvid={bvid}&high_quality=1&autoplay=0"
+        u_yt = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query + (' 广告 TVC' if is_cn else ' commercial campaign'))}"
+        req = urllib.request.Request(u_yt, headers=headers)
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            page = resp.read(300_000).decode("utf-8", errors="ignore")
+        ym = re.search(r'"videoId":"([A-Za-z0-9_-]{11})"', page)
+        if ym:
+            vid = ym.group(1)
+            return f"https://www.youtube.com/watch?v={vid}", f"https://www.youtube.com/embed/{vid}"
+    except Exception:
+        pass
+    return "", ""
+
+
+def prune_old_case_covers(max_files: int = 36):
+    if not os.path.isdir(CASE_COVERS_DIR):
+        return
+    files = [os.path.join(CASE_COVERS_DIR, f) for f in os.listdir(CASE_COVERS_DIR) if f.startswith("kv_")]
+    files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    for old in files[max_files:]:
+        try:
+            os.remove(old)
+        except Exception:
+            pass
+
+
+def extract_real_url_and_visuals(url: str, brand: str = "", action: str = "", region: str = "国内营销"):
+    """For each curated case, resolve publisher URL, download 1-2 real KV/poster images into assets/case_covers/, and locate an embeddable YouTube/Bilibili video."""
+    res = {"realUrl": "", "coverImage": "", "coverImages": [], "videoUrl": "", "videoEmbedUrl": ""}
+    slug = f"{brand}_{action}"
+    raw_img_candidates = []
+
+    if url and url.startswith("http"):
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml",
+        }
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                final_url = resp.geturl() or url
+                if "news.google.com" not in final_url and "consent.google.com" not in final_url:
+                    res["realUrl"] = final_url
+                    raw_html = resp.read(220_000).decode("utf-8", errors="ignore")
+                    for pat in (
+                        r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\'](https?://[^"\']+)["\']',
+                        r'<meta[^>]+content=["\'](https?://[^"\']+)["\'][^>]+property=["\']og:image["\']',
+                        r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\'](https?://[^"\']+)["\']',
+                    ):
+                        m = re.search(pat, raw_html, re.IGNORECASE)
+                        if m:
+                            raw_img_candidates.append(m.group(1).strip())
+                    ym = re.search(r'(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_-]{11})', raw_html)
+                    if ym:
+                        vid = ym.group(1)
+                        res["videoUrl"] = f"https://www.youtube.com/watch?v={vid}"
+                        res["videoEmbedUrl"] = f"https://www.youtube.com/embed/{vid}"
+                    bm = re.search(r'bilibili\.com/video/(BV[0-9A-Za-z]{8,14})', raw_html)
+                    if bm and not res["videoEmbedUrl"]:
+                        bvid = bm.group(1)
+                        res["videoUrl"] = f"https://www.bilibili.com/video/{bvid}"
+                        res["videoEmbedUrl"] = f"https://player.bilibili.com/player.html?bvid={bvid}&high_quality=1&autoplay=0"
+        except Exception:
+            pass
+
+    # Fallback / supplement: fetch real campaign KV images via Bing Images so Google News cases ALWAYS get real KVs!
+    kw = f"{brand} {action}".strip()
+    if kw:
+        q_img = f"{kw} 海报 主视觉" if region == "国内营销" else f"{kw} campaign ad visual"
+        raw_img_candidates.extend(search_bing_kv_images(q_img, max_count=2))
+
+    # Download up to 2 valid KV images directly into repo assets/case_covers/
+    saved_paths = []
+    seen_cands = set()
+    for cand in raw_img_candidates:
+        if cand in seen_cands:
+            continue
+        seen_cands.add(cand)
+        local_path = download_cover_to_repo(cand, slug)
+        if local_path:
+            saved_paths.append(local_path)
+        if len(saved_paths) >= 2:
+            break
+
+    res["coverImages"] = saved_paths
+    res["coverImage"] = saved_paths[0] if saved_paths else ""
+
+    # Locate embeddable campaign video if not already found on article page
+    if not res["videoEmbedUrl"] and kw:
+        v_url, v_embed = search_embeddable_video(kw, is_cn=(region == "国内营销"))
+        res["videoUrl"] = v_url
+        res["videoEmbedUrl"] = v_embed
+
     return res
 
 
@@ -227,7 +376,7 @@ def curate_balanced_cases_with_gemini(raw_cn_cases, raw_global_cases):
                 base = candidates[idx] if isinstance(idx, int) and 0 <= idx < len(candidates) else candidates[0]
                 inferred_region = "国内营销" if (isinstance(idx, int) and idx < len(cn_pool)) else "海外营销"
                 region = item.get("region") if item.get("region") in ("国内营销", "海外营销") else inferred_region
-                vis = extract_real_url_and_visuals(base.get("url", ""))
+                vis = extract_real_url_and_visuals(base.get("url", ""), brand=str(item.get("brand") or ""), action=str(item.get("action") or ""), region=region)
                 curated.append({
                     "region": region,
                     "brand": str(item.get("brand") or ""),
@@ -239,7 +388,9 @@ def curate_balanced_cases_with_gemini(raw_cn_cases, raw_global_cases):
                     "rawTitle": base.get("title", ""),
                     "url": vis["realUrl"] or base.get("url", ""),
                     "coverImage": vis["coverImage"],
+                    "coverImages": vis["coverImages"],
                     "videoUrl": vis["videoUrl"],
+                    "videoEmbedUrl": vis["videoEmbedUrl"],
                     "sourceName": base.get("sourceName", "精选营销案例"),
                     "platform": base.get("platform", "全平台"),
                     "date": base.get("date", datetime.date.today().isoformat()),
@@ -608,6 +759,7 @@ def main():
         "sentimentSummary": sentiment_summary
     }
 
+    prune_old_case_covers(max_files=36)
     with open("daily_feed.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
