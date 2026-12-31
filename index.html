@@ -172,7 +172,7 @@
         <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
           <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
           <div class="min-w-0">
-            <div class="text-xs font-medium text-emerald-900">本地独立运行 · v15.0</div>
+            <div class="text-xs font-medium text-emerald-900">本地独立运行 · v16.0</div>
             <div class="text-[10px] text-emerald-700 truncate">数据存本机 · 支持 JSON 备份</div>
           </div>
         </div>
@@ -984,7 +984,9 @@
                 sourceName: bc.sourceName || '精选营销案例',
                 rawTitle: bc.rawTitle || '',
                 coverImage: bc.coverImage || '',
+                coverImages: Array.isArray(bc.coverImages) ? bc.coverImages : (bc.coverImage ? [bc.coverImage] : []),
                 videoUrl: bc.videoUrl || '',
+                videoEmbedUrl: bc.videoEmbedUrl || '',
                 title: bc.title,
                 category: bc.category || '整合 Campaign',
                 platform: bc.platform || '全平台',
@@ -2059,7 +2061,11 @@ ${active.body}`;
                     </div>
                     <div class="text-sm font-semibold text-gray-900 leading-snug">${esc(c.title)}</div>
                     ${c.action ? `<div class="text-[11px] text-indigo-700 font-medium mt-1">动作：${esc(c.action)}${c.platformFocus ? ` · 阵地：${esc(c.platformFocus)}` : ''}</div>` : ''}
-                    <div class="text-xs text-gray-500 line-clamp-2 mt-1">${esc(c.distilled)}</div>
+                    ${(() => {
+                      const thumb = (c.coverImages && c.coverImages[0]) || c.coverImage || (c.images && c.images[0]) || '';
+                      return thumb ? `<img src="${esc(thumb)}" alt="KV缩略图" onerror="this.style.display='none'" class="w-full h-28 object-cover rounded-md border border-gray-200 mt-2" />` : '';
+                    })()}
+                    <div class="text-xs text-gray-500 line-clamp-2 mt-1.5">${esc(c.distilled)}</div>
                   </button>
                 `;
                 }).join('')}
@@ -2105,18 +2111,37 @@ ${active.body}`;
 
                   ${(() => {
                     const ml = getCaseMediaLinks(active);
+                    const kvs = (Array.isArray(active.coverImages) && active.coverImages.length > 0)
+                      ? active.coverImages
+                      : (active.coverImage ? [active.coverImage] : []);
                     return `
-                      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-                        ${active.coverImage ? `
-                          <div class="overflow-hidden rounded-lg border border-gray-200 bg-white">
-                            <img src="${esc(active.coverImage)}" alt="案例主视觉" onerror="this.parentElement.style.display='none'" class="case-lightbox-img w-full max-h-60 object-cover cursor-zoom-in hover:opacity-95" />
+                      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[11px] font-bold text-slate-700">🎨 案例主视觉 / KV 与视频直览</span>
+                          <span class="text-[10px] text-slate-400">点击海报放大 · 云端已存至自有仓库防裂图</span>
+                        </div>
+                        ${kvs.length > 0 ? `
+                          <div class="grid grid-cols-1 ${kvs.length > 1 ? 'sm:grid-cols-2' : ''} gap-2.5">
+                            ${kvs.map(src => `
+                              <div class="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                                <img src="${esc(src)}" alt="案例主视觉KV" onerror="this.parentElement.style.display='none'" class="case-lightbox-img w-full h-48 sm:h-52 object-cover cursor-zoom-in hover:opacity-95" />
+                              </div>
+                            `).join('')}
+                          </div>
+                        ` : `<div class="text-[11px] text-slate-500">该条为旧版同步数据；跑一次新版 Get Hot News 后，新案例会自动在此直接呈现高清 KV 海报与内嵌广告视频（也可点上方「+ 传海报图」手动补充）。</div>`}
+                        ${active.videoEmbedUrl ? `
+                          <div class="space-y-1">
+                            <div class="text-[11px] font-semibold text-indigo-800">🎬 关联案例视频 / 广告片（页内直接播放）</div>
+                            <div class="relative w-full overflow-hidden rounded-lg border border-gray-200 bg-black" style="padding-top:56.25%;">
+                              <iframe src="${esc(active.videoEmbedUrl)}" class="absolute inset-0 w-full h-full" frameborder="0" allowfullscreen referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe>
+                            </div>
                           </div>
                         ` : ''}
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          <span class="text-[11px] font-semibold text-slate-600 mr-1">直观素材直达：</span>
-                          <a href="${ml.visualUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">${ml.visualLabel}</a>
-                          <a href="${ml.videoUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">${ml.videoLabel}</a>
-                          <a href="${ml.searchUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">${ml.searchLabel}</a>
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
+                          <span class="text-[10px] text-slate-400">更多延伸：</span>
+                          <a href="${ml.visualUrl}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-white text-slate-600 border border-slate-200 hover:bg-slate-100">${ml.visualLabel}</a>
+                          <a href="${ml.videoUrl}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-white text-slate-600 border border-slate-200 hover:bg-slate-100">${ml.videoLabel}</a>
+                          <a href="${ml.searchUrl}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 text-[10px] font-medium rounded bg-white text-slate-600 border border-slate-200 hover:bg-slate-100">${ml.searchLabel}</a>
                         </div>
                       </div>
                     `;
